@@ -1,7 +1,10 @@
 import { router } from 'expo-router';
 import { useState } from 'react';
 
-import { Banner, Button, Card, Screen, T } from '@/components/kit';
+import { View } from 'react-native';
+
+import { Banner, Button, Card, Icon, Row, Screen, T, type IconName } from '@/components/kit';
+import { useTheme } from '@/hooks/use-theme';
 import { SAMPLE_BILL } from '@/lib/sample-bill';
 import { pickReceipt, readOnDevice, readWithAI } from '@/lib/scan';
 import type { Bill } from '@/lib/types';
@@ -11,6 +14,7 @@ const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 export default function HomeScreen() {
   const { dispatch } = useSession();
+  const theme = useTheme();
   const [busy, setBusy] = useState<'camera' | 'library' | null>(null);
   const [status, setStatus] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -61,26 +65,76 @@ export default function HomeScreen() {
   };
 
   return (
-    <Screen>
-      <T variant="title">Split the bill, fairly.</T>
-      <T muted>
-        Snap the bill, check what was read, add who was there, and everyone picks what they had. Taxes are shared
-        by what you ordered, so non-drinkers never pay liquor VAT.
-      </T>
+    <Screen topInset>
+      <Row style={{ gap: 10, marginTop: 8 }}>
+        <View style={{ width: 36, height: 36, borderRadius: 10, backgroundColor: theme.accent, alignItems: 'center', justifyContent: 'center' }}>
+          <Icon name="split" size={20} color={theme.onAccent} />
+        </View>
+        <T variant="heading" style={{ fontSize: 20 }}>Dutch It</T>
+      </Row>
 
-      <Card>
-        <Button title="Take a photo of the bill" onPress={() => scan('camera')} loading={busy === 'camera'} disabled={!!busy} />
-        <Button title="Upload a photo" kind="secondary" onPress={() => scan('library')} loading={busy === 'library'} disabled={!!busy} />
-        {status ? <T variant="small" muted>{status}</T> : null}
-      </Card>
+      <View style={{ backgroundColor: theme.accent, borderRadius: 24, padding: 20, gap: 14 }}>
+        <T variant="display" style={{ color: theme.onAccent }}>Split the bill, fairly.</T>
+        <T style={{ color: theme.onAccent, opacity: 0.92 }}>
+          Everyone pays for what they had. Taxes follow the food, so non-drinkers never pay liquor VAT.
+        </T>
+        <View style={{ gap: 10, marginTop: 4 }}>
+          <Button
+            title="Scan a bill"
+            icon="camera"
+            kind="inverse"
+            onPress={() => scan('camera')}
+            loading={busy === 'camera'}
+            disabled={!!busy}
+          />
+          <Button
+            title="Choose a photo"
+            icon="photo"
+            kind="glass"
+            onPress={() => scan('library')}
+            loading={busy === 'library'}
+            disabled={!!busy}
+          />
+        </View>
+        {status ? (
+          <T variant="small" style={{ color: theme.onAccent, textAlign: 'center' }}>{status}</T>
+        ) : null}
+      </View>
 
       {error ? <Banner tone="warn">{error}</Banner> : null}
 
       <Card>
-        <T variant="heading">No bill handy?</T>
-        <T muted variant="small">Try the whole flow with a sample restaurant bill (food, drinks, GST and VAT).</T>
+        <T variant="label">How it works</T>
+        {HOW.map((h, i) => (
+          <Row key={h.title} style={{ flexWrap: 'nowrap', alignItems: 'flex-start', gap: 12 }}>
+            <View style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: theme.accentSoft, alignItems: 'center', justifyContent: 'center' }}>
+              <Icon name={h.icon} size={18} color={theme.accent} />
+            </View>
+            <View style={{ flexShrink: 1, gap: 2 }}>
+              <T style={{ fontWeight: '700' }}>{i + 1}. {h.title}</T>
+              <T variant="small" muted>{h.text}</T>
+            </View>
+          </Row>
+        ))}
+      </Card>
+
+      <Card>
+        <Row style={{ flexWrap: 'nowrap', gap: 12 }}>
+          <Icon name="receipt" size={24} color={theme.textSecondary} />
+          <View style={{ flexShrink: 1 }}>
+            <T style={{ fontWeight: '700' }}>No bill handy?</T>
+            <T variant="small" muted>Try it with a sample restaurant bill: food, drinks, GST and VAT.</T>
+          </View>
+        </Row>
         <Button title="Try a sample bill" kind="secondary" onPress={trySample} />
       </Card>
     </Screen>
   );
 }
+
+const HOW: { icon: IconName; title: string; text: string }[] = [
+  { icon: 'camera', title: 'Scan the bill', text: 'Read on your phone, free and offline. Fix anything it got wrong.' },
+  { icon: 'people', title: 'Add who was there', text: 'Mark anyone who skips alcohol or eats veg only.' },
+  { icon: 'check', title: 'Pick what you had', text: 'Shared dishes are split between everyone who had them.' },
+  { icon: 'share', title: 'Share the split', text: 'Everyone sees exactly what they owe, taxes included.' },
+];

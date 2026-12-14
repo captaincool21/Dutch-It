@@ -1,3 +1,4 @@
+import { SymbolView } from 'expo-symbols';
 import type { ReactNode } from 'react';
 import {
   ActivityIndicator,
@@ -16,20 +17,66 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { MaxContentWidth } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
+import type { Diet } from '@/lib/types';
 
-export const ACCENT = '#E8611A';
-export const DANGER = '#D23B3B';
-export const OK = '#1E8A5A';
+/* ------------------------------------------------------------------ icons */
 
-export function Screen({ children, footer }: { children: ReactNode; footer?: ReactNode }) {
+// One name per idea, mapped to SF Symbols (iOS) and Material Symbols (Android, web).
+const ICONS = {
+  camera: { ios: 'camera.fill', android: 'photo_camera', web: 'photo_camera' },
+  photo: { ios: 'photo.on.rectangle', android: 'image', web: 'image' },
+  receipt: { ios: 'doc.text', android: 'receipt_long', web: 'receipt_long' },
+  people: { ios: 'person.2.fill', android: 'group', web: 'group' },
+  check: { ios: 'checkmark', android: 'check', web: 'check' },
+  plus: { ios: 'plus', android: 'add', web: 'add' },
+  trash: { ios: 'trash', android: 'delete', web: 'delete' },
+  share: { ios: 'square.and.arrow.up', android: 'share', web: 'share' },
+  sparkles: { ios: 'sparkles', android: 'auto_awesome', web: 'auto_awesome' },
+  warning: { ios: 'exclamationmark.triangle.fill', android: 'warning', web: 'warning' },
+  ok: { ios: 'checkmark.circle.fill', android: 'check_circle', web: 'check_circle' },
+  info: { ios: 'info.circle', android: 'info', web: 'info' },
+  arrow: { ios: 'arrow.right', android: 'arrow_forward', web: 'arrow_forward' },
+  phone: { ios: 'iphone', android: 'smartphone', web: 'smartphone' },
+  drink: { ios: 'wineglass', android: 'local_bar', web: 'local_bar' },
+  restart: { ios: 'arrow.counterclockwise', android: 'restart_alt', web: 'restart_alt' },
+  split: { ios: 'divide', android: 'call_split', web: 'call_split' },
+  pencil: { ios: 'pencil', android: 'edit', web: 'edit' },
+} as const;
+
+export type IconName = keyof typeof ICONS;
+
+export function Icon({ name, size = 20, color }: { name: IconName; size?: number; color?: string }) {
+  const theme = useTheme();
+  return <SymbolView name={ICONS[name]} size={size} tintColor={color ?? theme.text} style={{ width: size, height: size }} />;
+}
+
+/* ----------------------------------------------------------------- layout */
+
+const STEPS = ['Bill', 'People', 'Items', 'Split'] as const;
+
+export function Screen({
+  children,
+  footer,
+  step,
+  topInset,
+}: {
+  children: ReactNode;
+  footer?: ReactNode;
+  step?: 1 | 2 | 3 | 4;
+  /** For screens without a header. */
+  topInset?: boolean;
+}) {
   const theme = useTheme();
   return (
-    <SafeAreaView edges={['bottom']} style={{ flex: 1, backgroundColor: theme.background }}>
+    <SafeAreaView edges={topInset ? ['top', 'bottom'] : ['bottom']} style={{ flex: 1, backgroundColor: theme.background }}>
       <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
-        <View style={styles.inner}>{children}</View>
+        <View style={styles.inner}>
+          {step ? <Steps current={step} /> : null}
+          {children}
+        </View>
       </ScrollView>
       {footer ? (
-        <View style={[styles.footer, { borderTopColor: theme.backgroundSelected, backgroundColor: theme.background }]}>
+        <View style={[styles.footer, { borderTopColor: theme.border, backgroundColor: theme.card }]}>
           <View style={styles.inner}>{footer}</View>
         </View>
       ) : null}
@@ -37,59 +84,196 @@ export function Screen({ children, footer }: { children: ReactNode; footer?: Rea
   );
 }
 
+/** Progress through the four screens of a split. */
+export function Steps({ current }: { current: 1 | 2 | 3 | 4 }) {
+  const theme = useTheme();
+  return (
+    <View style={styles.steps} accessibilityLabel={`Step ${current} of ${STEPS.length}: ${STEPS[current - 1]}`}>
+      {STEPS.map((label, i) => {
+        const n = i + 1;
+        const done = n < current;
+        const active = n === current;
+        const on = done || active;
+        return (
+          <View key={label} style={styles.step}>
+            <View
+              style={[
+                styles.stepBar,
+                { backgroundColor: on ? theme.accent : theme.backgroundSelected, opacity: done ? 0.55 : 1 },
+              ]}
+            />
+            <Text
+              style={{
+                fontSize: 12,
+                fontWeight: active ? '700' : '500',
+                color: active ? theme.accent : theme.textSecondary,
+              }}>
+              {label}
+            </Text>
+          </View>
+        );
+      })}
+    </View>
+  );
+}
+
+/* ------------------------------------------------------------------- text */
+
 export function T({
   children,
   variant = 'body',
   muted,
   style,
+  numberOfLines,
 }: {
   children: ReactNode;
-  variant?: 'title' | 'heading' | 'body' | 'small';
+  variant?: 'display' | 'title' | 'heading' | 'body' | 'small' | 'label';
   muted?: boolean;
   style?: StyleProp<TextStyle>;
+  numberOfLines?: number;
 }) {
   const theme = useTheme();
   return (
-    <Text style={[styles[variant], { color: muted ? theme.textSecondary : theme.text }, style]}>{children}</Text>
+    <Text
+      numberOfLines={numberOfLines}
+      style={[styles[variant], { color: muted || variant === 'label' ? theme.textSecondary : theme.text }, style]}>
+      {children}
+    </Text>
   );
 }
 
+export function SectionHeader({ title, subtitle, right }: { title: string; subtitle?: string; right?: ReactNode }) {
+  return (
+    <View style={{ gap: 2, marginTop: 8 }}>
+      <Row style={{ justifyContent: 'space-between', flexWrap: 'nowrap' }}>
+        <T variant="heading">{title}</T>
+        {right}
+      </Row>
+      {subtitle ? <T variant="small" muted>{subtitle}</T> : null}
+    </View>
+  );
+}
+
+/* ------------------------------------------------------------- containers */
+
 export function Card({ children, style }: { children: ReactNode; style?: StyleProp<ViewStyle> }) {
   const theme = useTheme();
-  return <View style={[styles.card, { backgroundColor: theme.backgroundElement }, style]}>{children}</View>;
+  return <View style={[styles.card, { backgroundColor: theme.card, borderColor: theme.border }, style]}>{children}</View>;
 }
+
+export function Row({ children, style }: { children: ReactNode; style?: StyleProp<ViewStyle> }) {
+  return <View style={[styles.row, style]}>{children}</View>;
+}
+
+export function Divider() {
+  const theme = useTheme();
+  return <View style={{ height: StyleSheet.hairlineWidth, backgroundColor: theme.border, alignSelf: 'stretch' }} />;
+}
+
+export function Banner({ children, tone }: { children: ReactNode; tone: 'warn' | 'ok' | 'info' }) {
+  const theme = useTheme();
+  const color = tone === 'warn' ? theme.warn : tone === 'ok' ? theme.success : theme.textSecondary;
+  const bg = tone === 'warn' ? theme.warnSoft : tone === 'ok' ? theme.successSoft : theme.backgroundElement;
+  return (
+    <View style={[styles.banner, { backgroundColor: bg }]}>
+      <Icon name={tone === 'warn' ? 'warning' : tone === 'ok' ? 'ok' : 'info'} size={18} color={color} />
+      <Text style={{ color, fontWeight: '600', fontSize: 14, lineHeight: 20, flexShrink: 1 }}>{children}</Text>
+    </View>
+  );
+}
+
+/* --------------------------------------------------------------- controls */
 
 export function Button({
   title,
   onPress,
   kind = 'primary',
+  icon,
   disabled,
   loading,
+  small,
 }: {
   title: string;
   onPress: () => void;
-  kind?: 'primary' | 'secondary' | 'danger';
+  kind?: 'primary' | 'secondary' | 'ghost' | 'inverse' | 'glass';
+  icon?: IconName;
   disabled?: boolean;
   loading?: boolean;
+  small?: boolean;
 }) {
   const theme = useTheme();
-  const bg = kind === 'primary' ? ACCENT : kind === 'danger' ? DANGER : theme.backgroundSelected;
-  const fg = kind === 'secondary' ? theme.text : '#fff';
+  const look = {
+    primary: { bg: theme.accent, fg: theme.onAccent, border: theme.accent },
+    secondary: { bg: theme.card, fg: theme.text, border: theme.border },
+    ghost: { bg: 'transparent', fg: theme.accent, border: 'transparent' },
+    inverse: { bg: '#FFFFFF', fg: '#B8470C', border: '#FFFFFF' },
+    // For buttons on an accent-coloured background.
+    glass: { bg: 'rgba(255,255,255,0.16)', fg: '#FFFFFF', border: 'rgba(255,255,255,0.4)' },
+  }[kind];
   return (
     <Pressable
       accessibilityRole="button"
+      accessibilityState={{ disabled: !!(disabled || loading), busy: !!loading }}
       onPress={onPress}
       disabled={disabled || loading}
       style={({ pressed }) => [
         styles.button,
-        { backgroundColor: bg, opacity: disabled ? 0.4 : pressed ? 0.8 : 1 },
+        small && styles.buttonSmall,
+        {
+          backgroundColor: look.bg,
+          borderColor: look.border,
+          opacity: disabled ? 0.4 : pressed ? 0.75 : 1,
+          transform: [{ scale: pressed ? 0.98 : 1 }],
+        },
       ]}>
-      {loading ? <ActivityIndicator color={fg} /> : <Text style={[styles.buttonText, { color: fg }]}>{title}</Text>}
+      {loading ? (
+        <ActivityIndicator color={look.fg} />
+      ) : (
+        <>
+          {icon ? <Icon name={icon} size={small ? 16 : 20} color={look.fg} /> : null}
+          <Text style={[styles.buttonText, small && { fontSize: 14 }, { color: look.fg }]}>{title}</Text>
+        </>
+      )}
     </Pressable>
   );
 }
 
-export function Chip({ label, selected, onPress }: { label: string; selected: boolean; onPress: () => void }) {
+export function IconButton({
+  icon,
+  label,
+  onPress,
+  tone = 'muted',
+}: {
+  icon: IconName;
+  label: string;
+  onPress: () => void;
+  tone?: 'muted' | 'danger' | 'accent';
+}) {
+  const theme = useTheme();
+  const color = tone === 'danger' ? theme.danger : tone === 'accent' ? theme.accent : theme.textSecondary;
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      onPress={onPress}
+      hitSlop={8}
+      style={({ pressed }) => [styles.iconButton, { backgroundColor: pressed ? theme.backgroundElement : 'transparent' }]}>
+      <Icon name={icon} size={20} color={color} />
+    </Pressable>
+  );
+}
+
+export function Chip({
+  label,
+  selected,
+  onPress,
+  leading,
+}: {
+  label: string;
+  selected: boolean;
+  onPress: () => void;
+  leading?: ReactNode;
+}) {
   const theme = useTheme();
   return (
     <Pressable
@@ -99,10 +283,65 @@ export function Chip({ label, selected, onPress }: { label: string; selected: bo
       style={[
         styles.chip,
         selected
-          ? { backgroundColor: ACCENT, borderColor: ACCENT }
-          : { backgroundColor: 'transparent', borderColor: theme.backgroundSelected },
+          ? { backgroundColor: theme.accentSoft, borderColor: theme.accent }
+          : { backgroundColor: theme.card, borderColor: theme.border },
       ]}>
-      <Text style={{ color: selected ? '#fff' : theme.text, fontWeight: '600', fontSize: 14 }}>{label}</Text>
+      {leading}
+      <Text style={{ color: selected ? theme.accent : theme.text, fontWeight: '600', fontSize: 14 }}>{label}</Text>
+    </Pressable>
+  );
+}
+
+/** A row of mutually exclusive options, e.g. Food / Alcohol / Other. */
+export function Segmented<V extends string>({
+  options,
+  value,
+  onChange,
+}: {
+  options: { value: V; label: string; icon?: IconName }[];
+  value: V;
+  onChange: (v: V) => void;
+}) {
+  const theme = useTheme();
+  return (
+    <View style={[styles.segmented, { backgroundColor: theme.backgroundElement }]} accessibilityRole="radiogroup">
+      {options.map((o) => {
+        const on = o.value === value;
+        return (
+          <Pressable
+            key={o.value}
+            accessibilityRole="radio"
+            accessibilityState={{ checked: on }}
+            onPress={() => onChange(o.value)}
+            style={[styles.segment, on && { backgroundColor: theme.card, boxShadow: '0 1px 2px rgba(0,0,0,0.12)' }]}>
+            {o.icon ? <Icon name={o.icon} size={14} color={on ? theme.accent : theme.textSecondary} /> : null}
+            <Text style={{ fontSize: 13, fontWeight: on ? '700' : '500', color: on ? theme.text : theme.textSecondary }}>
+              {o.label}
+            </Text>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
+
+/** A square toggle showing the veg or non-veg mark. */
+export function DietToggle({ diet, selected, onPress }: { diet: Exclude<Diet, 'unknown'>; selected: boolean; onPress: () => void }) {
+  const theme = useTheme();
+  return (
+    <Pressable
+      accessibilityRole="checkbox"
+      accessibilityLabel={diet === 'veg' ? 'Veg' : 'Non-veg'}
+      accessibilityState={{ checked: selected }}
+      onPress={onPress}
+      hitSlop={4}
+      style={[
+        styles.dietToggle,
+        selected
+          ? { backgroundColor: theme.accentSoft, borderColor: theme.accent }
+          : { backgroundColor: theme.card, borderColor: theme.border },
+      ]}>
+      <DietMark diet={diet} size={14} />
     </Pressable>
   );
 }
@@ -111,14 +350,14 @@ export function Field(props: TextInputProps & { label?: string }) {
   const theme = useTheme();
   const { label, style, ...rest } = props;
   return (
-    <View style={{ gap: 4, flexGrow: 1 }}>
-      {label ? <T variant="small" muted>{label}</T> : null}
+    <View style={{ gap: 4, flexGrow: 1, flexShrink: 1 }}>
+      {label ? <T variant="label">{label}</T> : null}
       <TextInput
         placeholderTextColor={theme.textSecondary}
         {...rest}
         style={[
           styles.input,
-          { color: theme.text, borderColor: theme.backgroundSelected, backgroundColor: theme.background },
+          { color: theme.text, borderColor: theme.border, backgroundColor: theme.background },
           style,
         ]}
       />
@@ -126,32 +365,161 @@ export function Field(props: TextInputProps & { label?: string }) {
   );
 }
 
-export function Row({ children, style }: { children: ReactNode; style?: StyleProp<ViewStyle> }) {
-  return <View style={[styles.row, style]}>{children}</View>;
+/* ----------------------------------------------------------------- badges */
+
+const AVATAR_COLORS = ['#E8611A', '#2F7DD1', '#1E8A5A', '#8E44AD', '#C0392B', '#B7791F', '#0E8C8C', '#D6336C'];
+
+export function avatarColor(index: number) {
+  return AVATAR_COLORS[((index % AVATAR_COLORS.length) + AVATAR_COLORS.length) % AVATAR_COLORS.length];
 }
 
-export function Banner({ children, tone }: { children: ReactNode; tone: 'warn' | 'ok' }) {
-  const color = tone === 'warn' ? '#B4690E' : OK;
+function initials(name: string) {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return '?';
+  return (parts[0][0] + (parts.length > 1 ? parts[parts.length - 1][0] : '')).toUpperCase();
+}
+
+export function Avatar({
+  name,
+  index,
+  size = 36,
+  ring,
+}: {
+  name: string;
+  index: number;
+  size?: number;
+  ring?: boolean;
+}) {
+  const theme = useTheme();
   return (
-    <View style={[styles.banner, { borderColor: color, backgroundColor: `${color}1A` }]}>
-      <Text style={{ color, fontWeight: '600', fontSize: 14, lineHeight: 20 }}>{children}</Text>
+    <View
+      style={{
+        width: size,
+        height: size,
+        borderRadius: size / 2,
+        backgroundColor: avatarColor(index),
+        alignItems: 'center',
+        justifyContent: 'center',
+        borderWidth: ring ? 3 : 2,
+        borderColor: ring ? theme.accent : theme.card,
+      }}>
+      <Text style={{ color: '#fff', fontWeight: '700', fontSize: size * 0.38 }}>{initials(name)}</Text>
     </View>
   );
 }
 
+/** Overlapping avatars, e.g. everyone sharing one dish. */
+export function AvatarStack({ people, size = 22 }: { people: { name: string; index: number }[]; size?: number }) {
+  return (
+    <View style={{ flexDirection: 'row' }}>
+      {people.map((p, i) => (
+        <View key={`${p.index}`} style={{ marginLeft: i === 0 ? 0 : -size / 3 }}>
+          <Avatar name={p.name} index={p.index} size={size} />
+        </View>
+      ))}
+    </View>
+  );
+}
+
+/** The veg / non-veg mark printed on Indian menus: a square with a dot or a triangle inside. */
+export function DietMark({ diet, size = 14 }: { diet: Diet; size?: number }) {
+  const theme = useTheme();
+  if (diet === 'unknown') return null;
+  const color = diet === 'veg' ? theme.veg : theme.nonveg;
+  const inner = size * 0.5;
+  return (
+    <View
+      accessibilityLabel={diet === 'veg' ? 'Vegetarian' : 'Non-vegetarian'}
+      style={{
+        width: size,
+        height: size,
+        borderWidth: 1.5,
+        borderColor: color,
+        borderRadius: 2,
+        alignItems: 'center',
+        justifyContent: 'center',
+      }}>
+      {diet === 'veg' ? (
+        <View style={{ width: inner, height: inner, borderRadius: inner / 2, backgroundColor: color }} />
+      ) : (
+        <View
+          style={{
+            width: 0,
+            height: 0,
+            borderLeftWidth: inner / 2 + 0.5,
+            borderRightWidth: inner / 2 + 0.5,
+            borderBottomWidth: inner,
+            borderLeftColor: 'transparent',
+            borderRightColor: 'transparent',
+            borderBottomColor: color,
+          }}
+        />
+      )}
+    </View>
+  );
+}
+
+export function Tag({ label, icon, tone = 'muted' }: { label: string; icon?: IconName; tone?: 'muted' | 'accent' }) {
+  const theme = useTheme();
+  const color = tone === 'accent' ? theme.accent : theme.textSecondary;
+  return (
+    <View style={[styles.tag, { backgroundColor: tone === 'accent' ? theme.accentSoft : theme.backgroundElement }]}>
+      {icon ? <Icon name={icon} size={12} color={color} /> : null}
+      <Text style={{ color, fontSize: 12, fontWeight: '600' }}>{label}</Text>
+    </View>
+  );
+}
+
+/* ----------------------------------------------------------------- styles */
+
 const styles = StyleSheet.create({
-  scroll: { padding: 16, paddingBottom: 32, alignItems: 'center' },
+  scroll: { padding: 16, paddingBottom: 40, alignItems: 'center' },
   inner: { width: '100%', maxWidth: MaxContentWidth, gap: 12 },
-  footer: { padding: 16, borderTopWidth: StyleSheet.hairlineWidth, alignItems: 'center' },
-  title: { fontSize: 28, fontWeight: '700', lineHeight: 34 },
-  heading: { fontSize: 18, fontWeight: '700', lineHeight: 24 },
+  footer: { paddingHorizontal: 16, paddingTop: 12, paddingBottom: 12, borderTopWidth: StyleSheet.hairlineWidth, alignItems: 'center' },
+  steps: { flexDirection: 'row', gap: 6, marginBottom: 4 },
+  step: { flex: 1, gap: 6 },
+  stepBar: { height: 4, borderRadius: 2 },
+  display: { fontSize: 32, fontWeight: '800', lineHeight: 38, letterSpacing: -0.5 },
+  title: { fontSize: 24, fontWeight: '800', lineHeight: 30, letterSpacing: -0.3 },
+  heading: { fontSize: 17, fontWeight: '700', lineHeight: 22 },
   body: { fontSize: 16, lineHeight: 22 },
   small: { fontSize: 13, lineHeight: 18 },
-  card: { borderRadius: 14, padding: 14, gap: 10 },
-  button: { borderRadius: 12, paddingVertical: 14, paddingHorizontal: 18, alignItems: 'center', justifyContent: 'center', minHeight: 50 },
+  label: { fontSize: 11, lineHeight: 14, fontWeight: '700', letterSpacing: 0.6, textTransform: 'uppercase' },
+  card: {
+    borderRadius: 18,
+    padding: 16,
+    gap: 12,
+    borderWidth: StyleSheet.hairlineWidth,
+    boxShadow: '0 1px 3px rgba(40, 30, 20, 0.06)',
+  },
+  button: {
+    flexDirection: 'row',
+    gap: 8,
+    borderRadius: 14,
+    borderWidth: 1,
+    paddingVertical: 14,
+    paddingHorizontal: 18,
+    alignItems: 'center',
+    justifyContent: 'center',
+    minHeight: 52,
+  },
+  buttonSmall: { minHeight: 38, paddingVertical: 8, paddingHorizontal: 12, borderRadius: 10 },
   buttonText: { fontSize: 16, fontWeight: '700' },
-  chip: { borderRadius: 999, borderWidth: 1.5, paddingVertical: 7, paddingHorizontal: 12 },
-  input: { borderWidth: 1, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 10, fontSize: 16 },
+  iconButton: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
+  chip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    borderRadius: 999,
+    borderWidth: 1.5,
+    paddingVertical: 7,
+    paddingHorizontal: 12,
+  },
+  segmented: { flexDirection: 'row', borderRadius: 10, padding: 3, flex: 1 },
+  segment: { flex: 1, flexDirection: 'row', gap: 4, alignItems: 'center', justifyContent: 'center', paddingVertical: 7, borderRadius: 8 },
+  dietToggle: { width: 38, height: 38, borderRadius: 10, borderWidth: 1.5, alignItems: 'center', justifyContent: 'center' },
+  input: { borderWidth: 1, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 11, fontSize: 16 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' },
-  banner: { borderWidth: 1, borderRadius: 10, padding: 12 },
+  banner: { flexDirection: 'row', gap: 10, alignItems: 'flex-start', borderRadius: 12, padding: 12 },
+  tag: { flexDirection: 'row', alignItems: 'center', gap: 4, borderRadius: 6, paddingHorizontal: 6, paddingVertical: 2 },
 });

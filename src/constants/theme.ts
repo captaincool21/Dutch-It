@@ -9,18 +9,42 @@ import { Platform } from 'react-native';
 
 export const Colors = {
   light: {
-    text: '#000000',
-    background: '#ffffff',
-    backgroundElement: '#F0F0F3',
-    backgroundSelected: '#E0E1E6',
-    textSecondary: '#60646C',
+    text: '#1B1A19',
+    background: '#F6F4F1',
+    backgroundElement: '#EFECE8',
+    backgroundSelected: '#E3DFDA',
+    textSecondary: '#6B6661',
+    card: '#FFFFFF',
+    border: '#ECE7E1',
+    accent: '#E8611A',
+    accentSoft: '#FDEBDF',
+    onAccent: '#FFFFFF',
+    success: '#1E8A5A',
+    successSoft: '#E3F4EA',
+    warn: '#A55A00',
+    warnSoft: '#FDF1DE',
+    danger: '#C93636',
+    veg: '#1E8A3C',
+    nonveg: '#9C2A10',
   },
   dark: {
-    text: '#ffffff',
-    background: '#000000',
-    backgroundElement: '#212225',
-    backgroundSelected: '#2E3135',
-    textSecondary: '#B0B4BA',
+    text: '#F4F2EF',
+    background: '#0E0E10',
+    backgroundElement: '#1F1F23',
+    backgroundSelected: '#2C2C31',
+    textSecondary: '#A9A49E',
+    card: '#18181B',
+    border: '#2A2A2F',
+    accent: '#F27434',
+    accentSoft: '#3A2216',
+    onAccent: '#FFFFFF',
+    success: '#4CC38A',
+    successSoft: '#15291F',
+    warn: '#F0A94B',
+    warnSoft: '#2E2212',
+    danger: '#F06A6A',
+    veg: '#4CC36A',
+    nonveg: '#E0603F',
   },
 } as const;
 
@@ -62,4 +86,4 @@ export const Spacing = {
 } as const;
 
 export const BottomTabInset = Platform.select({ ios: 50, android: 80 }) ?? 0;
-export const MaxContentWidth = 800;
+export const MaxContentWidth = 640;

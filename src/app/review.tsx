@@ -1,43 +1,52 @@
 import { Image } from 'expo-image';
 import { Redirect, router } from 'expo-router';
 import { useState } from 'react';
-import { Pressable } from 'react-native';
+import { View } from 'react-native';
 
-import { Banner, Button, Card, Chip, Field, Row, Screen, T, DANGER } from '@/components/kit';
+import {
+  Banner,
+  Button,
+  Card,
+  DietToggle,
+  Divider,
+  Field,
+  Icon,
+  IconButton,
+  Row,
+  Screen,
+  SectionHeader,
+  Segmented,
+  T,
+  type IconName,
+} from '@/components/kit';
+import { useTheme } from '@/hooks/use-theme';
 import { MoneyInput } from '@/components/money-input';
 import { readWithAI } from '@/lib/scan';
 import { billTotal, chargesTotal, checkBill, formatMoney, itemsSubtotal } from '@/lib/split';
 import type { Category, ChargeScope, Diet } from '@/lib/types';
 import { useSession } from '@/state/session';
 
-const CATEGORIES: { value: Category; label: string }[] = [
+const CATEGORIES: { value: Category; label: string; icon?: IconName }[] = [
   { value: 'food', label: 'Food' },
-  { value: 'alcohol', label: 'Alcohol' },
+  { value: 'alcohol', label: 'Drink', icon: 'drink' },
   { value: 'other', label: 'Other' },
 ];
-const DIETS: { value: Diet; label: string }[] = [
+const DIETS: { value: Exclude<Diet, 'unknown'>; label: string }[] = [
   { value: 'veg', label: 'Veg' },
   { value: 'nonveg', label: 'Non-veg' },
 ];
 const SCOPES: { value: ChargeScope; label: string }[] = [
   { value: 'all', label: 'Everything' },
   { value: 'food', label: 'Food only' },
-  { value: 'alcohol', label: 'Alcohol only' },
+  { value: 'alcohol', label: 'Drinks only' },
 ];
-
-function RemoveLink({ onPress }: { onPress: () => void }) {
-  return (
-    <Pressable onPress={onPress} accessibilityRole="button" hitSlop={8}>
-      <T variant="small" style={{ color: DANGER, fontWeight: '600' }}>Remove</T>
-    </Pressable>
-  );
-}
 
 /** Says how the bill was read, and offers to read it again with AI. */
 function ReadSourceCard() {
   const { state, dispatch } = useSession();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const theme = useTheme();
   const { receipt, source, note } = state;
   if (!receipt || source === 'sample') return null;
 
@@ -63,10 +72,20 @@ function ReadSourceCard() {
 
   return (
     <Card>
-      <T variant="small" muted>{text}</T>
+      <Row style={{ flexWrap: 'nowrap', alignItems: 'flex-start', gap: 10 }}>
+        <Icon name={source === 'device' ? 'phone' : source === 'ai' ? 'sparkles' : 'pencil'} size={20} color={theme.accent} />
+        <T variant="small" muted style={{ flexShrink: 1 }}>{text}</T>
+      </Row>
       {source === 'manual' && note ? <Banner tone="warn">{note}</Banner> : null}
       {source !== 'ai' ? (
-        <Button title={source === 'manual' ? 'Try reading with AI' : 'Read with AI instead'} kind="secondary" onPress={readAgain} loading={busy} />
+        <Button
+          title={source === 'manual' ? 'Try reading with AI' : 'Read with AI instead'}
+          icon="sparkles"
+          kind="secondary"
+          small
+          onPress={readAgain}
+          loading={busy}
+        />
       ) : null}
       {error ? <Banner tone="warn">{error}</Banner> : null}
     </Card>
@@ -82,65 +101,73 @@ export default function ReviewScreen() {
   const cur = bill.currency;
 
   return (
-    <Screen footer={<Button title="Next: who was there?" onPress={() => router.push('/people')} disabled={bill.items.length === 0} />}>
-      <T muted variant="small">
-        Check what was read from the bill and fix anything that looks wrong. Tag drinks as alcohol and dishes as veg
-        or non-veg so preferences work.
-      </T>
-
+    <Screen
+      step={1}
+      footer={
+        <Button
+          title="Next: who was there?"
+          icon="arrow"
+          onPress={() => router.push('/people')}
+          disabled={bill.items.length === 0}
+        />
+      }>
       {state.receipt ? (
-        <Image source={{ uri: state.receipt.uri }} style={{ width: '100%', height: 180, borderRadius: 12 }} contentFit="cover" />
+        <Image source={{ uri: state.receipt.uri }} style={{ width: '100%', height: 160, borderRadius: 18 }} contentFit="cover" />
       ) : null}
 
       <ReadSourceCard />
 
-      <Card>
-        <Field
-          label="Restaurant"
-          value={bill.restaurant}
-          onChangeText={(t) => dispatch({ type: 'updateBill', patch: { restaurant: t } })}
-        />
-      </Card>
+      <Field
+        label="Restaurant"
+        placeholder="Where did you eat?"
+        value={bill.restaurant}
+        onChangeText={(t) => dispatch({ type: 'updateBill', patch: { restaurant: t } })}
+      />
 
-      <T variant="heading">Items ({bill.items.length})</T>
+      <SectionHeader
+        title={`Items · ${bill.items.length}`}
+        subtitle="Mark drinks and veg / non-veg dishes so preferences work."
+      />
       {bill.items.map((item) => (
         <Card key={item.id}>
           <Row style={{ flexWrap: 'nowrap', alignItems: 'flex-end' }}>
             <Field
-              label="Item"
+              placeholder="Item name"
               value={item.name}
               onChangeText={(t) => dispatch({ type: 'updateItem', id: item.id, patch: { name: t } })}
             />
-            <Field
-              label="Qty"
-              value={String(item.quantity)}
-              keyboardType="number-pad"
-              style={{ width: 56, flexGrow: 0 }}
-              onChangeText={(t) => {
-                const n = parseInt(t, 10);
-                dispatch({ type: 'updateItem', id: item.id, patch: { quantity: Number.isFinite(n) && n > 0 ? n : 1 } });
-              }}
-            />
-            <MoneyInput
-              label="Amount"
-              value={item.amount}
-              onChange={(v) => dispatch({ type: 'updateItem', id: item.id, patch: { amount: v ?? 0 } })}
-            />
+            <IconButton icon="trash" label={`Remove ${item.name || 'item'}`} tone="danger" onPress={() => dispatch({ type: 'removeItem', id: item.id })} />
           </Row>
-          <Row>
-            {CATEGORIES.map((c) => (
-              <Chip
-                key={c.value}
-                label={c.label}
-                selected={item.category === c.value}
-                onPress={() => dispatch({ type: 'updateItem', id: item.id, patch: { category: c.value } })}
+          <Row style={{ flexWrap: 'nowrap' }}>
+            <View style={{ width: 64 }}>
+              <Field
+                label="Qty"
+                value={String(item.quantity)}
+                keyboardType="number-pad"
+                onChangeText={(t) => {
+                  const n = parseInt(t, 10);
+                  dispatch({ type: 'updateItem', id: item.id, patch: { quantity: Number.isFinite(n) && n > 0 ? n : 1 } });
+                }}
               />
-            ))}
-            <T muted>·</T>
+            </View>
+            <View style={{ flex: 1 }}>
+              <MoneyInput
+                label={`Amount (${cur})`}
+                value={item.amount}
+                onChange={(v) => dispatch({ type: 'updateItem', id: item.id, patch: { amount: v ?? 0 } })}
+              />
+            </View>
+          </Row>
+          <Row style={{ flexWrap: 'nowrap' }}>
+            <Segmented
+              options={CATEGORIES}
+              value={item.category}
+              onChange={(v) => dispatch({ type: 'updateItem', id: item.id, patch: { category: v } })}
+            />
             {DIETS.map((d) => (
-              <Chip
+              <DietToggle
                 key={d.value}
-                label={d.label}
+                diet={d.value}
                 selected={item.diet === d.value}
                 onPress={() =>
                   dispatch({ type: 'updateItem', id: item.id, patch: { diet: item.diet === d.value ? 'unknown' : d.value } })
@@ -148,45 +175,44 @@ export default function ReviewScreen() {
               />
             ))}
           </Row>
-          <RemoveLink onPress={() => dispatch({ type: 'removeItem', id: item.id })} />
         </Card>
       ))}
-      <Button title="+ Add item" kind="secondary" onPress={() => dispatch({ type: 'addItem' })} />
+      <Button title="Add item" icon="plus" kind="secondary" onPress={() => dispatch({ type: 'addItem' })} />
 
-      <T variant="heading">Taxes and charges</T>
-      <T muted variant="small">Say what each charge is calculated on. In India GST usually applies to food and VAT to alcohol.</T>
+      <SectionHeader
+        title="Taxes and charges"
+        subtitle="Say what each charge is on. In India GST is usually on food and VAT on alcohol."
+      />
       {bill.charges.map((charge) => (
         <Card key={charge.id}>
           <Row style={{ flexWrap: 'nowrap', alignItems: 'flex-end' }}>
             <Field
-              label="Charge"
+              placeholder="e.g. CGST 2.5%"
               value={charge.label}
               onChangeText={(t) => dispatch({ type: 'updateCharge', id: charge.id, patch: { label: t } })}
             />
-            <MoneyInput
-              label="Amount"
-              allowNegative
-              value={charge.amount}
-              onChange={(v) => dispatch({ type: 'updateCharge', id: charge.id, patch: { amount: v ?? 0 } })}
+            <View style={{ width: 110 }}>
+              <MoneyInput
+                allowNegative
+                value={charge.amount}
+                onChange={(v) => dispatch({ type: 'updateCharge', id: charge.id, patch: { amount: v ?? 0 } })}
+              />
+            </View>
+            <IconButton icon="trash" label={`Remove ${charge.label || 'charge'}`} tone="danger" onPress={() => dispatch({ type: 'removeCharge', id: charge.id })} />
+          </Row>
+          <Row style={{ flexWrap: 'nowrap' }}>
+            <T variant="label">On</T>
+            <Segmented
+              options={SCOPES}
+              value={charge.appliesTo}
+              onChange={(v) => dispatch({ type: 'updateCharge', id: charge.id, patch: { appliesTo: v } })}
             />
           </Row>
-          <Row>
-            <T variant="small" muted>On:</T>
-            {SCOPES.map((s) => (
-              <Chip
-                key={s.value}
-                label={s.label}
-                selected={charge.appliesTo === s.value}
-                onPress={() => dispatch({ type: 'updateCharge', id: charge.id, patch: { appliesTo: s.value } })}
-              />
-            ))}
-          </Row>
-          <RemoveLink onPress={() => dispatch({ type: 'removeCharge', id: charge.id })} />
         </Card>
       ))}
-      <Button title="+ Add tax or charge" kind="secondary" onPress={() => dispatch({ type: 'addCharge' })} />
+      <Button title="Add tax or charge" icon="plus" kind="secondary" onPress={() => dispatch({ type: 'addCharge' })} />
 
-      <Card>
+      <Card style={{ marginTop: 8 }}>
         <Row style={{ justifyContent: 'space-between' }}>
           <T muted>Items</T>
           <T>{formatMoney(itemsSubtotal(bill), cur)}</T>
@@ -195,9 +221,10 @@ export default function ReviewScreen() {
           <T muted>Taxes and charges</T>
           <T>{formatMoney(chargesTotal(bill), cur)}</T>
         </Row>
+        <Divider />
         <Row style={{ justifyContent: 'space-between' }}>
           <T variant="heading">Adds up to</T>
-          <T variant="heading">{formatMoney(billTotal(bill), cur)}</T>
+          <T variant="title">{formatMoney(billTotal(bill), cur)}</T>
         </Row>
         <MoneyInput
           label="Total printed on the bill"
