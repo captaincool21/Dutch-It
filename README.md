@@ -16,15 +16,47 @@ npx expo start
 - Phone: install **Expo Go**, scan the QR code.
 - Browser: press `w`.
 
-To read real bills, create `.env` with your Anthropic key (see `.env.example`), or sign in with `ant auth login`.
-Without it, use **Try a sample bill**.
+### How bills are read
+
+1. **On the phone (default, free, offline):** Google ML Kit text recognition, then simple rules in
+   `src/lib/receipt-parser.ts` pick out items, taxes and the total. Needs the app's own build (not Expo Go, not the web).
+2. **With AI (optional):** the "Read with AI" button on the review screen, also used automatically when
+   on-device reading isn't available or finds nothing. Needs `ANTHROPIC_API_KEY` in `.env` (see `.env.example`)
+   or `ant auth login`.
+3. **By hand:** if neither works, the review screen opens empty with the photo shown, so items can be typed in.
+
+## Build the Android and iOS apps
+
+Builds run in Expo's cloud (EAS Build), so no Mac or Android Studio is needed.
+App ID on both platforms: `com.captaincool21.dutchit` (change it in `app.json` before the first store upload, never after).
+
+One-time setup:
+
+```
+npm install --global eas-cli
+eas login
+eas init
+eas env:set --name ANTHROPIC_API_KEY --value <your key> --environment preview --visibility secret
+```
+
+Then:
+
+| Command | What you get |
+|---|---|
+| `npm run build:android` | An `.apk` to install directly on Android phones (link + QR code) |
+| `npm run build:ios` | An iPhone build for registered test devices. Needs an Apple Developer account ($99/year) |
+| `npm run build:all` | Store builds for Google Play (`.aab`) and the App Store |
+
+Builds also deploy the bill-reading server to EAS Hosting (`EXPO_UNSTABLE_DEPLOY_SERVER` in `eas.json`, an alpha Expo feature).
+If photo reading fails in an installed build, deploy the server by hand with `npm run deploy:server`.
 
 ## Where things are
 
 | Path | What |
 |---|---|
 | `src/lib/split.ts` | The split calculation (items, proportional taxes, round-off). Pure TypeScript, tested. |
-| `src/lib/split.test.ts` | Tests: `npm test` |
+| `src/lib/receipt-parser.ts` | Rule-based bill reader for on-device text recognition |
+| `src/lib/*.test.ts` | Tests: `npm test` |
 | `src/app/api/parse-receipt+api.ts` | Server route: sends the photo to Claude, returns structured bill data |
 | `src/app/*.tsx` | Screens: home, review, people, assign, summary |
 | `src/state/session.tsx` | The current bill, people and who-had-what |

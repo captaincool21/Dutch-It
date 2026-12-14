@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "dutch-it",
+    "name": "Dutch It",
     "slug": "dutch-it",
     "version": "1.0.0",
     "orientation": "portrait",
@@ -8,7 +8,12 @@
     "scheme": "dutchit",
     "userInterfaceStyle": "automatic",
     "ios": {
-      "icon": "./assets/expo.icon"
+      "icon": "./assets/expo.icon",
+      "bundleIdentifier": "com.captaincool21.dutchit",
+      "supportsTablet": false,
+      "infoPlist": {
+        "ITSAppUsesNonExemptEncryption": false
+      }
     },
     "android": {
       "adaptiveIcon": {
@@ -17,7 +22,8 @@
         "backgroundImage": "./assets/images/android-icon-background.png",
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
       },
-      "predictiveBackGestureEnabled": false
+      "predictiveBackGestureEnabled": false,
+      "package": "com.captaincool21.dutchit"
     },
     "web": {
       "output": "server",
@@ -31,6 +37,14 @@
           "backgroundColor": "#208AEF",
           "image": "./assets/images/splash-icon.png",
           "imageWidth": 76
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "cameraPermission": "Dutch It uses the camera to photograph your restaurant bill.",
+          "photosPermission": "Dutch It opens your photos so you can choose a picture of a bill.",
+          "microphonePermission": false
         }
       ]
     ],

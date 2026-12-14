@@ -1,6 +1,7 @@
 import { createContext, useContext, useMemo, useReducer, type ReactNode } from 'react';
 
 import { shareWithEveryone } from '@/lib/split';
+import type { BillSource, PickedImage } from '@/lib/scan';
 import type { Bill, BillItem, Charge, Person, Shares } from '@/lib/types';
 
 // One "split session" = one bill being split by one group of people.
@@ -10,14 +11,19 @@ import type { Bill, BillItem, Charge, Person, Shares } from '@/lib/types';
 
 export interface SessionState {
   bill: Bill | null;
-  receiptUri?: string;
+  /** The photo, kept so the bill can be read again with AI. */
+  receipt?: PickedImage;
+  source?: BillSource;
+  /** Why the bill could not be read automatically, if it couldn't. */
+  note?: string;
   people: Person[];
   shares: Shares;
   code: string;
 }
 
 type Action =
-  | { type: 'start'; bill: Bill; receiptUri?: string }
+  | { type: 'start'; bill: Bill; source: BillSource; receipt?: PickedImage; note?: string }
+  | { type: 'replaceBill'; bill: Bill; source: BillSource }
   | { type: 'updateBill'; patch: Partial<Omit<Bill, 'items' | 'charges'>> }
   | { type: 'updateItem'; id: string; patch: Partial<BillItem> }
   | { type: 'addItem' }
@@ -49,7 +55,10 @@ function withBill(state: SessionState, fn: (bill: Bill) => Bill): SessionState {
 function reducer(state: SessionState, action: Action): SessionState {
   switch (action.type) {
     case 'start':
-      return { bill: action.bill, receiptUri: action.receiptUri, people: [], shares: {}, code: makeCode() };
+      return { bill: action.bill, receipt: action.receipt, source: action.source, note: action.note, people: [], shares: {}, code: makeCode() };
+    case 'replaceBill':
+      // Items change, so earlier picks no longer apply.
+      return { ...state, bill: action.bill, source: action.source, note: undefined, shares: {} };
     case 'updateBill':
       return withBill(state, (b) => ({ ...b, ...action.patch }));
     case 'updateItem':

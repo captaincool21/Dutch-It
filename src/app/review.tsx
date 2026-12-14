@@ -1,9 +1,11 @@
 import { Image } from 'expo-image';
 import { Redirect, router } from 'expo-router';
+import { useState } from 'react';
 import { Pressable } from 'react-native';
 
 import { Banner, Button, Card, Chip, Field, Row, Screen, T, DANGER } from '@/components/kit';
 import { MoneyInput } from '@/components/money-input';
+import { readWithAI } from '@/lib/scan';
 import { billTotal, chargesTotal, checkBill, formatMoney, itemsSubtotal } from '@/lib/split';
 import type { Category, ChargeScope, Diet } from '@/lib/types';
 import { useSession } from '@/state/session';
@@ -31,6 +33,46 @@ function RemoveLink({ onPress }: { onPress: () => void }) {
   );
 }
 
+/** Says how the bill was read, and offers to read it again with AI. */
+function ReadSourceCard() {
+  const { state, dispatch } = useSession();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const { receipt, source, note } = state;
+  if (!receipt || source === 'sample') return null;
+
+  const readAgain = async () => {
+    setError(null);
+    setBusy(true);
+    try {
+      const bill = await readWithAI(receipt);
+      dispatch({ type: 'replaceBill', bill, source: 'ai' });
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const text =
+    source === 'device'
+      ? 'Read on your phone, free and offline. Check each line against the photo. If a lot is wrong, try AI.'
+      : source === 'ai'
+        ? 'Read with AI. Check each line against the photo.'
+        : "This bill couldn't be read automatically, so add the items by hand using the photo above.";
+
+  return (
+    <Card>
+      <T variant="small" muted>{text}</T>
+      {source === 'manual' && note ? <Banner tone="warn">{note}</Banner> : null}
+      {source !== 'ai' ? (
+        <Button title={source === 'manual' ? 'Try reading with AI' : 'Read with AI instead'} kind="secondary" onPress={readAgain} loading={busy} />
+      ) : null}
+      {error ? <Banner tone="warn">{error}</Banner> : null}
+    </Card>
+  );
+}
+
 export default function ReviewScreen() {
   const { state, dispatch } = useSession();
   const bill = state.bill;
@@ -46,9 +88,11 @@ export default function ReviewScreen() {
         or non-veg so preferences work.
       </T>
 
-      {state.receiptUri ? (
-        <Image source={{ uri: state.receiptUri }} style={{ width: '100%', height: 180, borderRadius: 12 }} contentFit="cover" />
+      {state.receipt ? (
+        <Image source={{ uri: state.receipt.uri }} style={{ width: '100%', height: 180, borderRadius: 12 }} contentFit="cover" />
       ) : null}
+
+      <ReadSourceCard />
 
       <Card>
         <Field

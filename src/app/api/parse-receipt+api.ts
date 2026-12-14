@@ -110,8 +110,16 @@ export async function POST(request: Request) {
     };
     return Response.json({ bill });
   } catch (error) {
-    if (error instanceof Anthropic.AuthenticationError) {
-      return Response.json({ error: 'Bill reading is not set up yet (no valid Anthropic API key on the server).' }, { status: 500 });
+    // CredentialsError: no key configured at all. AuthenticationError: key was rejected.
+    if (error instanceof Anthropic.CredentialsError || error instanceof Anthropic.AuthenticationError) {
+      return Response.json(
+        {
+          error:
+            'Photo reading is not set up yet: the server has no valid Anthropic API key. ' +
+            'Add ANTHROPIC_API_KEY to the .env file and restart the server, or use "Try a sample bill".',
+        },
+        { status: 503 },
+      );
     }
     if (error instanceof Anthropic.RateLimitError) {
       return Response.json({ error: 'Too many bills at once. Try again in a moment.' }, { status: 429 });

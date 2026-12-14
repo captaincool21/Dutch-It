@@ -1,0 +1,276 @@
+// Turns text recognised on the phone (no AI) into a Bill using simple rules.
+// It will not be perfect on every bill; the review screen is where people fix
+// what it got wrong, and "Read with AI" is there for hard bills.
+
+import type { Bill, BillItem, Category, Charge, ChargeScope, Diet } from './types';
+
+export interface OcrRect {
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+}
+
+export interface OcrLine {
+  text: string;
+  frame: OcrRect;
+}
+
+// ---------------------------------------------------------------- rows
+
+/**
+ * Bills are printed in columns ("Paneer Tikka ........ 320.00"), and text
+ * recognition often returns the name and the price as separate lines.
+ * Put back together everything that sits on the same printed row.
+ */
+export function groupIntoRows(lines: OcrLine[]): string[] {
+  const usable = lines.filter((l) => l.text.trim() && l.frame.bottom > l.frame.top);
+  if (usable.length === 0) return [];
+
+  const heights = usable.map((l) => l.frame.bottom - l.frame.top).sort((a, b) => a - b);
+  const median = heights[Math.floor(heights.length / 2)];
+  const center = (l: OcrLine) => (l.frame.top + l.frame.bottom) / 2;
+
+  const sorted = [...usable].sort((a, b) => center(a) - center(b));
+  const rows: OcrLine[][] = [];
+  for (const line of sorted) {
+    const row = rows[rows.length - 1];
+    if (row) {
+      const rowCenter = row.reduce((s, l) => s + center(l), 0) / row.length;
+      if (Math.abs(center(line) - rowCenter) <= median * 0.5) {
+        row.push(line);
+        continue;
+      }
+    }
+    rows.push([line]);
+  }
+
+  return rows.map((row) =>
+    row
+      .sort((a, b) => a.frame.left - b.frame.left)
+      .map((l) => l.text.trim())
+      .join('  '),
+  );
+}
+
+// ---------------------------------------------------------------- numbers
+
+const NUMBER_TOKEN = /^-?(?:\d{1,3}(?:,\d{2,3})+|\d+)(?:\.\d{1,2})?$/;
+const SEPARATOR_TOKEN = /^[x×*@:=\-–|]+$/;
+
+/** Fix common recognition mistakes inside numbers: "24O.0O" -> "240.00", "1 380.00" stays. */
+function cleanNumbers(s: string): string {
+  return s
+    .replace(/(?<=\d)[oO]|[oO](?=[\d.,]\d)/g, '0')
+    .replace(/(?<=\d)[lI]|[lI](?=\d)/g, '1')
+    .replace(/(\d)\s*[.,]\s*(\d{2})\b/g, '$1.$2');
+}
+
+function toNumber(token: string): number {
+  return Number(token.replace(/,/g, ''));
+}
+
+/** Numbers at the end of a row: "Butter Naan 4 60.00 240.00" -> [4, 60, 240] and the label before them. */
+function splitTrailingNumbers(row: string): { label: string; numbers: number[] } {
+  const tokens = row.split(/\s+/).filter(Boolean);
+  const numbers: number[] = [];
+  // Read tokens from the right while they are numbers (or separators like "x", ":", "=").
+  // A percentage such as "2.5%" is not a number token, so it stays in the label.
+  while (tokens.length > 0 && numbers.length < 3) {
+    const token = tokens[tokens.length - 1];
+    if (NUMBER_TOKEN.test(token)) {
+      numbers.unshift(toNumber(token));
+      tokens.pop();
+    } else if (SEPARATOR_TOKEN.test(token)) {
+      tokens.pop();
+    } else {
+      break;
+    }
+  }
+  return { label: tokens.join(' ').replace(/[\s:=@\-–|]+$/, '').trim(), numbers };
+}
+
+// ---------------------------------------------------------------- keywords
+
+const escape = (w: string) => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+/** True if any of the words/phrases appears as a whole word in the text. */
+const has = (text: string, words: string[]) =>
+  words.some((w) => new RegExp(`(^|[^a-z])${escape(w)}([^a-z]|$)`, 'i').test(text));
+
+const IGNORE = [
+  'table', 'tbl', 'bill no', 'bill#', 'invoice', 'inv', 'kot', 'gstin', 'gst no', 'gst in', 'fssai', 'phone', 'ph',
+  'tel', 'mob', 'mobile', 'date', 'time', 'covers', 'pax', 'guest', 'guests', 'server', 'steward', 'cashier',
+  'captain', 'order no', 'token', 'pincode', 'thank you', 'visit again',
+  'card', 'cash', 'upi', 'paid', 'change', 'tender', 'items', 'total qty', 'qty',
+];
+const GRAND_TOTAL = ['grand total', 'total payable', 'net amount', 'amount payable', 'net payable', 'bill amount', 'total amount', 'net total', 'total due', 'amount due'];
+const SUBTOTAL = ['sub total', 'subtotal', 'sub-total', 'item total', 'food total', 'gross amount', 'gross total', 'taxable amount', 'taxable value'];
+const ROUND_OFF = ['round off', 'roundoff', 'round-off', 'rounding', 'rounded off'];
+const TAX = ['cgst', 'sgst', 'igst', 'utgst', 'gst', 'vat', 'cess', 'service tax', 'tax', 'sales tax'];
+const SERVICE = ['service charge', 'service chg', 'service', 's.c', 'sc', 'staff contribution', 'tip'];
+const DISCOUNT = ['discount', 'disc', 'offer', 'promo', 'coupon', 'less', 'savings'];
+const OTHER_CHARGE = ['packing', 'packaging', 'delivery', 'container', 'convenience fee', 'cover charge'];
+const ALCOHOL_TAX = ['vat', 'liquor', 'bar', 'alcohol', 'beverage tax'];
+
+const ALCOHOL = [
+  'beer', 'lager', 'ale', 'ipa', 'stout', 'wine', 'whisky', 'whiskey', 'vodka', 'rum', 'gin', 'tequila', 'brandy',
+  'scotch', 'bourbon', 'cocktail', 'sangria', 'kingfisher', 'budweiser', 'heineken', 'corona', 'bira', 'old monk',
+  'breezer', 'pint', 'pitcher', 'peg', 'champagne', 'prosecco', 'martini', 'margarita', 'sake', 'cider', 'liit',
+  'jagermeister', 'jameson', 'johnnie walker', 'black label', 'red label', 'blenders pride', 'smirnoff', 'absolut',
+  'bacardi', 'carlsberg', 'tuborg', 'hoegaarden', 'simba', 'white owl', 'sula', 'mead', 'shot', 'shots', 'liqueur',
+];
+const NOT_ALCOHOL = ['virgin', 'mocktail', 'non alcoholic', 'non-alcoholic', 'alcohol free', 'zero', 'ginger ale', 'root beer'];
+const NON_VEG = [
+  'non veg', 'non-veg', 'nonveg', 'chicken', 'chk', 'chkn', 'mutton', 'lamb', 'goat', 'fish', 'prawn', 'prawns', 'shrimp', 'crab', 'lobster', 'egg',
+  'eggs', 'omelette', 'omelet', 'keema', 'beef', 'pork', 'bacon', 'ham', 'salami', 'sausage', 'pepperoni', 'tuna',
+  'salmon', 'murgh', 'murg', 'gosht', 'meat', 'meatball', 'meatballs', 'squid', 'calamari', 'turkey', 'duck', 'surmai',
+  'pomfret', 'rawas', 'bhetki', 'kheema', 'nihari', 'haleem', 'paya',
+];
+const VEG = [
+  'veg', 'vegetable', 'paneer', 'dal', 'daal', 'aloo', 'gobi', 'naan', 'roti', 'kulcha', 'paratha', 'rice', 'jeera',
+  'mushroom', 'chole', 'rajma', 'palak', 'bhindi', 'soda', 'juice', 'lassi', 'tea', 'chai', 'coffee', 'water',
+  'coke', 'pepsi', 'sprite', 'fanta', 'lime', 'mocktail', 'virgin', 'salad', 'fries', 'dosa', 'idli', 'vada',
+  'pav bhaji', 'margherita', 'corn', 'tofu', 'falafel', 'hummus', 'ice cream', 'brownie', 'gulab jamun', 'kulfi',
+  'raita', 'papad', 'butter naan', 'garlic naan', 'tandoori roti', 'shake', 'milkshake', 'smoothie',
+];
+
+export function guessCategory(name: string): Category {
+  if (has(name, NOT_ALCOHOL)) return 'food';
+  return has(name, ALCOHOL) ? 'alcohol' : 'food';
+}
+
+export function guessDiet(name: string, category: Category): Diet {
+  if (has(name, NON_VEG)) return 'nonveg';
+  if (category === 'alcohol' || has(name, VEG)) return 'veg';
+  return 'unknown';
+}
+
+function currencyOf(allText: string): string {
+  if (/₹|\bRs\.?|\bINR\b/i.test(allText)) return 'INR';
+  if (/€|\bEUR\b/.test(allText)) return 'EUR';
+  if (/£|\bGBP\b/.test(allText)) return 'GBP';
+  if (/\$|\bUSD\b/.test(allText)) return 'USD';
+  return 'INR';
+}
+
+// ---------------------------------------------------------------- parser
+
+export interface ParseResult {
+  bill: Bill;
+  /** Subtotal printed on the bill, if found (minor units). Useful for checks. */
+  printedSubtotal?: number;
+}
+
+const minor = (n: number) => Math.round(n * 100);
+
+/** Parse recognised text rows (top to bottom) into a bill. */
+export function parseReceiptRows(rawRows: string[]): ParseResult {
+  const rows = rawRows.map((r) => cleanNumbers(r.replace(/₹|\bRs\.?\s*|\bINR\b/gi, ' ').replace(/\s+/g, ' ').trim()));
+  const items: BillItem[] = [];
+  const charges: Charge[] = [];
+  let grandTotal: number | undefined;
+  let plainTotal: number | undefined;
+  let printedSubtotal: number | undefined;
+  let restaurant = '';
+  let seenItem = false;
+
+  rows.forEach((row, index) => {
+    if (!row) return;
+    const lower = row.toLowerCase();
+    const { label, numbers } = splitTrailingNumbers(row);
+    const amount = numbers[numbers.length - 1];
+    const hasLetters = /[a-z]{2,}/i.test(label);
+
+    // Restaurant name: the first proper line of text near the top.
+    if (!restaurant && !seenItem && index < 6 && numbers.length === 0 && hasLetters && !has(lower, IGNORE) && label.length >= 3) {
+      restaurant = label.replace(/[^\p{L}\p{N}&'.,() -]/gu, '').trim();
+      return;
+    }
+
+    if (amount === undefined || !hasLetters) return;
+    const labelLower = label.toLowerCase();
+
+    if (has(labelLower, ROUND_OFF)) return;
+    if (has(labelLower, ['qty', 'quantity', 'items', 'no of items'])) return; // "Total Qty: 9"
+    if (has(labelLower, SUBTOTAL)) {
+      printedSubtotal = minor(amount);
+      return;
+    }
+    if (has(labelLower, GRAND_TOTAL)) {
+      grandTotal = minor(amount);
+      return;
+    }
+    if (/^total\b/i.test(label)) {
+      // A plain "Total" row; if there are several, the biggest is the amount payable.
+      plainTotal = Math.max(plainTotal ?? 0, minor(amount));
+      return;
+    }
+
+    const id = (prefix: string, list: unknown[]) => `${prefix}${list.length + 1}`;
+    if (has(labelLower, DISCOUNT)) {
+      charges.push({ id: id('c', charges), label, kind: 'discount', amount: -Math.abs(minor(amount)), appliesTo: 'all' });
+      return;
+    }
+    if (has(labelLower, SERVICE) && !has(labelLower, ['service tax'])) {
+      charges.push({ id: id('c', charges), label, kind: 'service', amount: minor(amount), appliesTo: 'all' });
+      return;
+    }
+    if (has(labelLower, TAX)) {
+      const appliesTo: ChargeScope = has(labelLower, ALCOHOL_TAX) ? 'alcohol' : has(labelLower, ['cgst', 'sgst', 'igst', 'utgst', 'gst']) ? 'food' : 'all';
+      // "CGST 2.5% on 1380.00 34.50": the amount is the last number.
+      charges.push({ id: id('c', charges), label: label.replace(/\s+(on|@)\s*$/i, ''), kind: 'tax', amount: minor(amount), appliesTo });
+      return;
+    }
+    if (has(labelLower, OTHER_CHARGE)) {
+      charges.push({ id: id('c', charges), label, kind: 'other', amount: minor(amount), appliesTo: 'all' });
+      return;
+    }
+    if (has(labelLower, IGNORE) || amount <= 0) return;
+
+    // An item. Work out the quantity: "4 60.00 240.00" (qty rate amount),
+    // "2 360.00" (qty amount) or "2 x Old Monk ... 360.00".
+    let quantity = 1;
+    let name = label;
+    if (numbers.length >= 3) {
+      const [q, rate, total] = numbers.slice(-3);
+      if (Number.isInteger(q) && q > 0 && Math.abs(q * rate - total) < 1) quantity = q;
+    } else if (numbers.length === 2) {
+      const [q] = numbers;
+      if (Number.isInteger(q) && q > 0 && q <= 50 && q !== amount) quantity = q;
+    }
+    const lead = name.match(/^(\d{1,2})\s*[x×*]\s*(.+)$/i);
+    if (lead) {
+      quantity = Number(lead[1]);
+      name = lead[2];
+    }
+    // Leading serial numbers ("1 Paneer Tikka") and stray symbols.
+    name = name.replace(/^\d{1,3}[.)\s]+/, '').replace(/[.\-_:]{2,}/g, ' ').replace(/\s+/g, ' ').trim();
+    if (name.length < 2) return;
+
+    seenItem = true;
+    const category = guessCategory(name);
+    items.push({
+      id: id('i', items),
+      name,
+      quantity,
+      amount: minor(amount),
+      category,
+      diet: guessDiet(name, category),
+    });
+  });
+
+  return {
+    bill: {
+      restaurant: restaurant || 'Restaurant',
+      currency: currencyOf(rawRows.join('\n')),
+      items,
+      charges,
+      printedTotal: grandTotal ?? plainTotal,
+    },
+    printedSubtotal,
+  };
+}
+
+export function parseReceiptLines(lines: OcrLine[]): ParseResult {
+  return parseReceiptRows(groupIntoRows(lines));
+}
