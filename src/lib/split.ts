@@ -73,6 +73,11 @@ export function excludedByPrefs(person: Person, item: BillItem): boolean {
  * "Everyone shared this": give an equal share of the item to every person
  * whose preferences allow it (non-drinkers skip alcohol, veg-only skips non-veg).
  */
+/** Everyone shares every item (minus no-alcohol / veg-only exclusions): the quick office-lunch split. */
+export function shareEverythingWithEveryone(items: BillItem[], people: Person[]): Shares {
+  return Object.fromEntries(items.map((item) => [item.id, shareWithEveryone(item, people)]));
+}
+
 export function shareWithEveryone(item: BillItem, people: Person[]): Record<string, number> {
   const shares: Record<string, number> = {};
   for (const p of people) {
@@ -121,6 +126,7 @@ export function computeSplit(bill: Bill, people: Person[], shares: Shares): Spli
       charges: [],
       itemsSubtotal: 0,
       chargesTotal: 0,
+      adjustments: [],
       total: 0,
     };
   }
@@ -196,6 +202,25 @@ export function computeSplit(bill: Bill, people: Person[], shares: Shares): Spli
     r.total = r.itemsSubtotal + r.chargesTotal;
     return r;
   });
+
+  // Treats: everyone not being treated covers the treated people's shares equally.
+  const treated = people.filter((p) => p.treated);
+  const covering = people.filter((p) => !p.treated);
+  if (treated.length > 0 && covering.length === 0) {
+    warnings.push('Everyone is marked as treated, so nobody is left to pay. Untick one person.');
+  } else {
+    for (const t of treated) {
+      const owed = results[t.id].total;
+      if (owed === 0) continue;
+      const parts = allocate(owed, Object.fromEntries(covering.map((p) => [p.id, 1])));
+      for (const [pid, amt] of Object.entries(parts)) {
+        results[pid].adjustments.push({ label: `Treating ${t.name}`, amount: amt });
+        results[pid].total += amt;
+      }
+      results[t.id].adjustments.push({ label: "It's on the group", amount: -owed });
+      results[t.id].total = 0;
+    }
+  }
 
   const total =
     bill.printedTotal !== undefined && Math.abs(bill.printedTotal - billTotal(bill)) < 100

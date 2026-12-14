@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { Share, View } from 'react-native';
 
 import {
+  Appear,
   Avatar,
   Button,
   Card,
@@ -52,7 +53,9 @@ export default function PeopleScreen() {
         <Row style={{ justifyContent: 'space-between', flexWrap: 'nowrap' }}>
           <View style={{ gap: 2 }}>
             <T variant="label">Share code</T>
-            <T variant="title" style={{ letterSpacing: 6, color: theme.accent }}>{state.code}</T>
+            <T variant="title" style={{ letterSpacing: 6, color: theme.accent }}>
+              {state.code}
+            </T>
           </View>
           <Button title="Share" icon="share" kind="secondary" small onPress={shareCode} />
         </Row>
@@ -61,7 +64,10 @@ export default function PeopleScreen() {
         </T>
       </Card>
 
-      <SectionHeader title="Who was there?" subtitle="Include yourself." />
+      <SectionHeader
+        title="Who was there?"
+        subtitle="Include yourself. “It's on us” means the group covers that person, say for a birthday."
+      />
       <Row style={{ flexWrap: 'nowrap', alignItems: 'flex-end' }}>
         <Field
           placeholder="Name"
@@ -77,12 +83,14 @@ export default function PeopleScreen() {
       {state.people.length > 0 ? (
         <Card style={{ paddingVertical: 4, gap: 0 }}>
           {state.people.map((p, index) => (
-            <View key={p.id}>
+            <Appear key={p.id} index={0}>
               {index > 0 ? <Divider /> : null}
               <View style={{ paddingVertical: 12, gap: 10 }}>
                 <Row style={{ flexWrap: 'nowrap', gap: 12 }}>
                   <Avatar name={p.name} index={index} />
-                  <T variant="heading" style={{ flex: 1 }} numberOfLines={1}>{p.name}</T>
+                  <T variant="heading" style={{ flex: 1 }} numberOfLines={1}>
+                    {p.name}
+                  </T>
                   <IconButton
                     icon="trash"
                     label={`Remove ${p.name}`}
@@ -103,15 +111,23 @@ export default function PeopleScreen() {
                     selected={p.vegOnly}
                     onPress={() => dispatch({ type: 'updatePerson', id: p.id, patch: { vegOnly: !p.vegOnly } })}
                   />
+                  <Chip
+                    label="It's on us"
+                    leading={<Icon name="gift" size={14} color={p.treated ? theme.accent : theme.textSecondary} />}
+                    selected={!!p.treated}
+                    onPress={() => dispatch({ type: 'updatePerson', id: p.id, patch: { treated: !p.treated } })}
+                  />
                 </Row>
               </View>
-            </View>
+            </Appear>
           ))}
         </Card>
       ) : (
         <Card style={{ alignItems: 'center', paddingVertical: 28 }}>
           <Icon name="people" size={32} color={theme.textSecondary} />
-          <T muted style={{ textAlign: 'center' }}>Nobody added yet.</T>
+          <T muted style={{ textAlign: 'center' }}>
+            Nobody added yet.
+          </T>
         </Card>
       )}
     </Screen>

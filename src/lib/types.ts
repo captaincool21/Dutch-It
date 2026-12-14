@@ -43,6 +43,8 @@ export interface Person {
   name: string;
   noAlcohol: boolean;
   vegOnly: boolean;
+  /** Being treated (a birthday, a farewell): the others cover this person's share equally. */
+  treated?: boolean;
 }
 
 /** itemId -> personId -> weight (1 = an equal share; 2 = double share, etc). */
@@ -59,6 +61,8 @@ export interface PersonResult {
   charges: PersonLine[];
   itemsSubtotal: number;
   chargesTotal: number;
+  /** Treats: covering someone's share (positive) or being covered (negative). */
+  adjustments: PersonLine[];
   total: number;
 }
 

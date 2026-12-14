@@ -1,6 +1,6 @@
 import { createContext, useContext, useMemo, useReducer, type ReactNode } from 'react';
 
-import { shareWithEveryone } from '@/lib/split';
+import { shareEverythingWithEveryone, shareWithEveryone } from '@/lib/split';
 import type { BillSource, PickedImage } from '@/lib/scan';
 import type { Bill, BillItem, Charge, Person, Shares } from '@/lib/types';
 
@@ -19,6 +19,10 @@ export interface SessionState {
   people: Person[];
   shares: Shares;
   code: string;
+  /** Who paid the restaurant, so everyone else knows whom to pay back. */
+  payerId?: string;
+  /** The payer's UPI ID, for one-tap payment links. */
+  payerUpi?: string;
 }
 
 type Action =
@@ -36,6 +40,9 @@ type Action =
   | { type: 'removePerson'; id: string }
   | { type: 'toggleShare'; itemId: string; personId: string }
   | { type: 'shareWithEveryone'; itemId: string }
+  | { type: 'shareEverything' }
+  | { type: 'setPayer'; personId: string }
+  | { type: 'setPayerUpi'; upi: string }
   | { type: 'reset' };
 
 let counter = 0;
@@ -100,7 +107,12 @@ function reducer(state: SessionState, action: Action): SessionState {
         const { [action.id]: _removed, ...rest } = s;
         shares[itemId] = rest;
       }
-      return { ...state, people: state.people.filter((p) => p.id !== action.id), shares };
+      return {
+        ...state,
+        people: state.people.filter((p) => p.id !== action.id),
+        shares,
+        payerId: state.payerId === action.id ? undefined : state.payerId,
+      };
     }
     case 'toggleShare': {
       const current = { ...(state.shares[action.itemId] ?? {}) };
@@ -113,6 +125,13 @@ function reducer(state: SessionState, action: Action): SessionState {
       if (!item) return state;
       return { ...state, shares: { ...state.shares, [item.id]: shareWithEveryone(item, state.people) } };
     }
+    case 'shareEverything':
+      if (!state.bill) return state;
+      return { ...state, shares: shareEverythingWithEveryone(state.bill.items, state.people) };
+    case 'setPayer':
+      return { ...state, payerId: action.personId };
+    case 'setPayerUpi':
+      return { ...state, payerUpi: action.upi };
     case 'reset':
       return initial;
   }

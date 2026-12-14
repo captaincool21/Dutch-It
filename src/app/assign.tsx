@@ -2,7 +2,10 @@ import { Redirect, router } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
 
+import Animated, { ZoomIn, ZoomOut } from 'react-native-reanimated';
+
 import {
+  Appear,
   Avatar,
   AvatarStack,
   Banner,
@@ -11,6 +14,8 @@ import {
   DietMark,
   Divider,
   Icon,
+  Money,
+  PressableScale,
   Row,
   Screen,
   T,
@@ -43,24 +48,35 @@ export default function AssignScreen() {
               {unassigned} item{unassigned === 1 ? '' : 's'} still unclaimed
             </T>
           ) : null}
-          <Button title="See who pays what" icon="arrow" onPress={() => router.push('/summary')} disabled={unassigned > 0} />
+          <Button
+            title="See who pays what"
+            icon="arrow"
+            onPress={() => router.push('/summary')}
+            disabled={unassigned > 0}
+          />
         </View>
       }>
       <T variant="label">Who is picking?</T>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 14, paddingVertical: 2 }}>
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        contentContainerStyle={{ gap: 14, paddingVertical: 2 }}>
         {people.map((p, index) => {
           const on = p.id === selected.id;
           return (
-            <Pressable
+            <PressableScale
               key={p.id}
+              scaleTo={0.92}
               accessibilityRole="tab"
               accessibilityState={{ selected: on }}
               onPress={() => setSelectedId(p.id)}
               style={{ alignItems: 'center', gap: 4, width: 76, opacity: on ? 1 : 0.7 }}>
               <Avatar name={p.name} index={index} size={48} ring={on} />
-              <T variant="small" numberOfLines={1} style={{ fontWeight: on ? '700' : '500' }}>{p.name}</T>
-              <T variant="small" muted style={{ fontSize: 11 }}>{money(totalOf(p.id))}</T>
-            </Pressable>
+              <T variant="small" numberOfLines={1} style={{ fontWeight: on ? '700' : '500' }}>
+                {p.name}
+              </T>
+              <Money value={totalOf(p.id)} currency={bill.currency} variant="small" muted style={{ fontSize: 11 }} />
+            </PressableScale>
           );
         })}
       </ScrollView>
@@ -69,11 +85,31 @@ export default function AssignScreen() {
         <Row style={{ justifyContent: 'space-between', flexWrap: 'nowrap' }}>
           <View style={{ flexShrink: 1 }}>
             <T style={{ fontWeight: '700' }}>{selected.name}&apos;s share so far</T>
-            <T variant="small" muted>Tap everything {selected.name} had, even if shared.</T>
+            <T variant="small" muted>
+              Tap everything {selected.name} had, even if shared.
+            </T>
           </View>
-          <T variant="title" style={{ color: theme.accent }}>{money(totalOf(selected.id))}</T>
+          <Money
+            value={totalOf(selected.id)}
+            currency={bill.currency}
+            variant="title"
+            style={{ color: theme.accent }}
+          />
         </Row>
       </Card>
+
+      <Row style={{ justifyContent: 'space-between', flexWrap: 'nowrap' }}>
+        <T variant="small" muted style={{ flexShrink: 1 }}>
+          Everyone shared everything?
+        </T>
+        <Button
+          title="Split it all"
+          icon="everyone"
+          kind="secondary"
+          small
+          onPress={() => dispatch({ type: 'shareEverything' })}
+        />
+      </Row>
 
       <Card style={{ paddingVertical: 4, gap: 0 }}>
         {bill.items.map((item, i) => {
@@ -82,13 +118,14 @@ export default function AssignScreen() {
           const sharers = people.map((p, index) => ({ p, index })).filter(({ p }) => itemShares[p.id]);
           const excluded = excludedByPrefs(selected, item);
           return (
-            <View key={item.id}>
+            <Appear key={item.id} index={i}>
               {i > 0 ? <Divider /> : null}
-              <Pressable
+              <PressableScale
+                scaleTo={0.98}
                 onPress={() => dispatch({ type: 'toggleShare', itemId: item.id, personId: selected.id })}
                 accessibilityRole="checkbox"
                 accessibilityState={{ checked: mine }}
-                style={({ pressed }) => ({ paddingVertical: 12, gap: 8, opacity: pressed ? 0.7 : excluded && !mine ? 0.45 : 1 })}>
+                style={{ paddingVertical: 12, gap: 8, opacity: excluded && !mine ? 0.45 : 1 }}>
                 <Row style={{ flexWrap: 'nowrap', gap: 12 }}>
                   <View
                     style={{
@@ -101,7 +138,11 @@ export default function AssignScreen() {
                       alignItems: 'center',
                       justifyContent: 'center',
                     }}>
-                    {mine ? <Icon name="check" size={14} color={theme.onAccent} /> : null}
+                    {mine ? (
+                      <Animated.View entering={ZoomIn.springify().damping(12)} exiting={ZoomOut.duration(120)}>
+                        <Icon name="check" size={14} color={theme.onAccent} />
+                      </Animated.View>
+                    ) : null}
                   </View>
                   <View style={{ flex: 1, gap: 4 }}>
                     <Row style={{ flexWrap: 'nowrap', gap: 6 }}>
@@ -115,9 +156,13 @@ export default function AssignScreen() {
                       {item.category === 'alcohol' ? <Tag label="Alcohol" icon="drink" /> : null}
                       {excluded ? <Tag label={`Skipped for ${selected.name}`} tone="accent" /> : null}
                       {sharers.length === 0 ? (
-                        <T variant="small" muted>Nobody yet</T>
+                        <T variant="small" muted>
+                          Nobody yet
+                        </T>
                       ) : sharers.length === people.length ? (
-                        <T variant="small" muted>Everyone</T>
+                        <T variant="small" muted>
+                          Everyone
+                        </T>
                       ) : (
                         <AvatarStack people={sharers.map(({ p, index }) => ({ name: p.name, index }))} />
                       )}
@@ -130,16 +175,20 @@ export default function AssignScreen() {
                   hitSlop={6}
                   accessibilityRole="button"
                   style={{ alignSelf: 'flex-start', marginLeft: 36 }}>
-                  <T variant="small" style={{ color: theme.accent, fontWeight: '700' }}>Split with everyone</T>
+                  <T variant="small" style={{ color: theme.accent, fontWeight: '700' }}>
+                    Split with everyone
+                  </T>
                 </Pressable>
-              </Pressable>
-            </View>
+              </PressableScale>
+            </Appear>
           );
         })}
       </Card>
 
       {result.warnings.map((w) => (
-        <Banner key={w} tone="warn">{w}</Banner>
+        <Banner key={w} tone="warn">
+          {w}
+        </Banner>
       ))}
       <Banner tone="info">
         &quot;Split with everyone&quot; leaves out people marked no alcohol or veg only for those items.

@@ -1,6 +1,6 @@
 import { describe, expect, it } from '@jest/globals';
 import { SAMPLE_BILL } from './sample-bill';
-import { allocate, checkBill, computeSplit, shareWithEveryone } from './split';
+import { allocate, checkBill, computeSplit, shareEverythingWithEveryone, shareWithEveryone } from './split';
 import type { Person, Shares } from './types';
 
 const sum = (o: Record<string, number>) => Object.values(o).reduce((a, b) => a + b, 0);
@@ -93,5 +93,58 @@ describe('unassigned items and checks', () => {
   it('one person pays the whole bill', () => {
     const all: Shares = Object.fromEntries(SAMPLE_BILL.items.map((i) => [i.id, { p: 1 }]));
     expect(computeSplit(SAMPLE_BILL, [solo], all).people[0].total).toBe(290600);
+  });
+});
+
+describe('treats', () => {
+  it("moves a treated person's share onto everyone else, equally, and keeps the total", () => {
+    const people = [
+      { id: 'a', name: 'Asha', noAlcohol: false, vegOnly: false, treated: true },
+      { id: 'b', name: 'Bala', noAlcohol: false, vegOnly: false },
+      { id: 'c', name: 'Chitra', noAlcohol: false, vegOnly: false },
+    ];
+    const bill = {
+      restaurant: 'Cafe',
+      currency: 'INR',
+      items: [
+        { id: 'x', name: 'Cake', quantity: 1, amount: 30001, category: 'food' as const, diet: 'veg' as const },
+        { id: 'y', name: 'Coffee', quantity: 1, amount: 9000, category: 'food' as const, diet: 'veg' as const },
+      ],
+      charges: [],
+    };
+    const shares = { x: { a: 1 }, y: { b: 1, c: 1 } };
+    const r = computeSplit(bill, people, shares);
+    const by = Object.fromEntries(r.people.map((p) => [p.personId, p]));
+    expect(by.a.total).toBe(0);
+    expect(by.b.total + by.c.total).toBe(39001);
+    expect(Math.abs(by.b.total - by.c.total)).toBeLessThanOrEqual(1);
+    expect(by.b.adjustments[0].label).toBe('Treating Asha');
+    expect(r.allocatedTotal).toBe(r.billTotal);
+  });
+
+  it('warns when everyone is treated and changes nothing', () => {
+    const people = [{ id: 'a', name: 'Asha', noAlcohol: false, vegOnly: false, treated: true }];
+    const bill = {
+      restaurant: 'Cafe',
+      currency: 'INR',
+      items: [{ id: 'x', name: 'Cake', quantity: 1, amount: 100, category: 'food' as const, diet: 'veg' as const }],
+      charges: [],
+    };
+    const r = computeSplit(bill, people, { x: { a: 1 } });
+    expect(r.people[0].total).toBe(100);
+    expect(r.warnings.join(' ')).toMatch(/Everyone is marked as treated/);
+  });
+});
+
+describe('shareEverythingWithEveryone', () => {
+  it('shares every item, still skipping drinks for non-drinkers', () => {
+    const people = [
+      { id: 'a', name: 'Asha', noAlcohol: true, vegOnly: false },
+      { id: 'b', name: 'Bala', noAlcohol: false, vegOnly: false },
+    ];
+    const s = shareEverythingWithEveryone(SAMPLE_BILL.items, people);
+    expect(Object.keys(s)).toHaveLength(SAMPLE_BILL.items.length);
+    expect(s.i5).toEqual({ b: 1 });
+    expect(s.i1).toEqual({ a: 1, b: 1 });
   });
 });

@@ -1,5 +1,5 @@
 import { SymbolView } from 'expo-symbols';
-import type { ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   ActivityIndicator,
   Pressable,
@@ -13,10 +13,19 @@ import {
   type TextStyle,
   type ViewStyle,
 } from 'react-native';
+import Animated, {
+  FadeInDown,
+  FadeOut,
+  LinearTransition,
+  useAnimatedStyle,
+  useSharedValue,
+  withSpring,
+} from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { MaxContentWidth } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
+import { formatMoney } from '@/lib/split';
 import type { Diet } from '@/lib/types';
 
 /* ------------------------------------------------------------------ icons */
@@ -41,13 +50,104 @@ const ICONS = {
   restart: { ios: 'arrow.counterclockwise', android: 'restart_alt', web: 'restart_alt' },
   split: { ios: 'divide', android: 'call_split', web: 'call_split' },
   pencil: { ios: 'pencil', android: 'edit', web: 'edit' },
+  gift: { ios: 'gift', android: 'redeem', web: 'redeem' },
+  wallet: { ios: 'creditcard', android: 'account_balance_wallet', web: 'account_balance_wallet' },
+  chat: { ios: 'message', android: 'chat', web: 'chat' },
+  chevronDown: { ios: 'chevron.down', android: 'expand_more', web: 'expand_more' },
+  chevronUp: { ios: 'chevron.up', android: 'expand_less', web: 'expand_less' },
+  everyone: { ios: 'person.3', android: 'groups', web: 'groups' },
 } as const;
 
 export type IconName = keyof typeof ICONS;
 
 export function Icon({ name, size = 20, color }: { name: IconName; size?: number; color?: string }) {
   const theme = useTheme();
-  return <SymbolView name={ICONS[name]} size={size} tintColor={color ?? theme.text} style={{ width: size, height: size }} />;
+  return (
+    <SymbolView name={ICONS[name]} size={size} tintColor={color ?? theme.text} style={{ width: size, height: size }} />
+  );
+}
+
+/* ----------------------------------------------------------------- motion */
+
+const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
+const SPRING = { damping: 18, stiffness: 320, mass: 0.6 };
+
+/** A Pressable that gently shrinks while held, then springs back. */
+export function PressableScale({
+  children,
+  onPress,
+  style,
+  scaleTo = 0.97,
+  disabled,
+  ...rest
+}: Omit<React.ComponentProps<typeof Pressable>, 'style' | 'children'> & {
+  children: ReactNode;
+  style?: StyleProp<ViewStyle>;
+  scaleTo?: number;
+}) {
+  const scale = useSharedValue(1);
+  const animated = useAnimatedStyle(() => ({ transform: [{ scale: scale.get() }] }));
+  return (
+    <AnimatedPressable
+      {...rest}
+      disabled={disabled}
+      onPress={onPress}
+      onPressIn={() => {
+        scale.set(withSpring(scaleTo, SPRING));
+      }}
+      onPressOut={() => {
+        scale.set(withSpring(1, SPRING));
+      }}
+      style={[style, animated]}>
+      {children}
+    </AnimatedPressable>
+  );
+}
+
+/** Wraps a list entry so it slides in, fades out and lets the others move smoothly. */
+export function Appear({
+  children,
+  index = 0,
+  style,
+}: {
+  children: ReactNode;
+  index?: number;
+  style?: StyleProp<ViewStyle>;
+}) {
+  return (
+    <Animated.View
+      entering={FadeInDown.delay(Math.min(index, 8) * 45)
+        .springify()
+        .damping(18)}
+      exiting={FadeOut.duration(150)}
+      layout={LinearTransition.springify().damping(20)}
+      style={style}>
+      {children}
+    </Animated.View>
+  );
+}
+
+/** Counts smoothly from the previous value to the new one. */
+export function useTweened(value: number, duration = 380): number {
+  const [shown, setShown] = useState(value);
+  const from = useRef(value);
+  useEffect(() => {
+    const start = from.current;
+    if (start === value) return;
+    const t0 = Date.now();
+    let frame = 0;
+    const tick = () => {
+      const t = Math.min(1, (Date.now() - t0) / duration);
+      const eased = 1 - Math.pow(1 - t, 3);
+      const next = Math.round(start + (value - start) * eased);
+      from.current = next;
+      setShown(next);
+      if (t < 1) frame = requestAnimationFrame(tick);
+    };
+    frame = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(frame);
+  }, [value, duration]);
+  return shown;
 }
 
 /* ----------------------------------------------------------------- layout */
@@ -68,7 +168,9 @@ export function Screen({
 }) {
   const theme = useTheme();
   return (
-    <SafeAreaView edges={topInset ? ['top', 'bottom'] : ['bottom']} style={{ flex: 1, backgroundColor: theme.background }}>
+    <SafeAreaView
+      edges={topInset ? ['top', 'bottom'] : ['bottom']}
+      style={{ flex: 1, backgroundColor: theme.background }}>
       <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
         <View style={styles.inner}>
           {step ? <Steps current={step} /> : null}
@@ -142,6 +244,28 @@ export function T({
   );
 }
 
+/** An amount that counts up or down smoothly when it changes. */
+export function Money({
+  value,
+  currency,
+  variant = 'body',
+  muted,
+  style,
+}: {
+  value: number;
+  currency: string;
+  variant?: 'display' | 'title' | 'heading' | 'body' | 'small';
+  muted?: boolean;
+  style?: StyleProp<TextStyle>;
+}) {
+  const shown = useTweened(value);
+  return (
+    <T variant={variant} muted={muted} style={[{ fontVariant: ['tabular-nums'] }, style]}>
+      {formatMoney(shown, currency)}
+    </T>
+  );
+}
+
 export function SectionHeader({ title, subtitle, right }: { title: string; subtitle?: string; right?: ReactNode }) {
   return (
     <View style={{ gap: 2, marginTop: 8 }}>
@@ -149,7 +273,11 @@ export function SectionHeader({ title, subtitle, right }: { title: string; subti
         <T variant="heading">{title}</T>
         {right}
       </Row>
-      {subtitle ? <T variant="small" muted>{subtitle}</T> : null}
+      {subtitle ? (
+        <T variant="small" muted>
+          {subtitle}
+        </T>
+      ) : null}
     </View>
   );
 }
@@ -158,7 +286,9 @@ export function SectionHeader({ title, subtitle, right }: { title: string; subti
 
 export function Card({ children, style }: { children: ReactNode; style?: StyleProp<ViewStyle> }) {
   const theme = useTheme();
-  return <View style={[styles.card, { backgroundColor: theme.card, borderColor: theme.border }, style]}>{children}</View>;
+  return (
+    <View style={[styles.card, { backgroundColor: theme.card, borderColor: theme.border }, style]}>{children}</View>
+  );
 }
 
 export function Row({ children, style }: { children: ReactNode; style?: StyleProp<ViewStyle> }) {
@@ -206,25 +336,20 @@ export function Button({
     primary: { bg: theme.accent, fg: theme.onAccent, border: theme.accent },
     secondary: { bg: theme.card, fg: theme.text, border: theme.border },
     ghost: { bg: 'transparent', fg: theme.accent, border: 'transparent' },
-    inverse: { bg: '#FFFFFF', fg: '#B8470C', border: '#FFFFFF' },
+    inverse: { bg: '#FFFFFF', fg: theme.accent, border: '#FFFFFF' },
     // For buttons on an accent-coloured background.
     glass: { bg: 'rgba(255,255,255,0.16)', fg: '#FFFFFF', border: 'rgba(255,255,255,0.4)' },
   }[kind];
   return (
-    <Pressable
+    <PressableScale
       accessibilityRole="button"
       accessibilityState={{ disabled: !!(disabled || loading), busy: !!loading }}
       onPress={onPress}
       disabled={disabled || loading}
-      style={({ pressed }) => [
+      style={[
         styles.button,
         small && styles.buttonSmall,
-        {
-          backgroundColor: look.bg,
-          borderColor: look.border,
-          opacity: disabled ? 0.4 : pressed ? 0.75 : 1,
-          transform: [{ scale: pressed ? 0.98 : 1 }],
-        },
+        { backgroundColor: look.bg, borderColor: look.border, opacity: disabled ? 0.4 : 1 },
       ]}>
       {loading ? (
         <ActivityIndicator color={look.fg} />
@@ -234,7 +359,7 @@ export function Button({
           <Text style={[styles.buttonText, small && { fontSize: 14 }, { color: look.fg }]}>{title}</Text>
         </>
       )}
-    </Pressable>
+    </PressableScale>
   );
 }
 
@@ -257,7 +382,10 @@ export function IconButton({
       accessibilityLabel={label}
       onPress={onPress}
       hitSlop={8}
-      style={({ pressed }) => [styles.iconButton, { backgroundColor: pressed ? theme.backgroundElement : 'transparent' }]}>
+      style={({ pressed }) => [
+        styles.iconButton,
+        { backgroundColor: pressed ? theme.backgroundElement : 'transparent' },
+      ]}>
       <Icon name={icon} size={20} color={color} />
     </Pressable>
   );
@@ -276,10 +404,11 @@ export function Chip({
 }) {
   const theme = useTheme();
   return (
-    <Pressable
+    <PressableScale
       accessibilityRole="checkbox"
       accessibilityState={{ checked: selected }}
       onPress={onPress}
+      scaleTo={0.94}
       style={[
         styles.chip,
         selected
@@ -288,7 +417,7 @@ export function Chip({
       ]}>
       {leading}
       <Text style={{ color: selected ? theme.accent : theme.text, fontWeight: '600', fontSize: 14 }}>{label}</Text>
-    </Pressable>
+    </PressableScale>
   );
 }
 
@@ -308,17 +437,19 @@ export function Segmented<V extends string>({
       {options.map((o) => {
         const on = o.value === value;
         return (
-          <Pressable
+          <PressableScale
             key={o.value}
+            scaleTo={0.95}
             accessibilityRole="radio"
             accessibilityState={{ checked: on }}
             onPress={() => onChange(o.value)}
-            style={[styles.segment, on && { backgroundColor: theme.card, boxShadow: '0 1px 2px rgba(0,0,0,0.12)' }]}>
+            style={[styles.segment, on && { backgroundColor: theme.card, boxShadow: '0 1px 2px rgba(0,0,0,0.10)' }]}>
             {o.icon ? <Icon name={o.icon} size={14} color={on ? theme.accent : theme.textSecondary} /> : null}
-            <Text style={{ fontSize: 13, fontWeight: on ? '700' : '500', color: on ? theme.text : theme.textSecondary }}>
+            <Text
+              style={{ fontSize: 13, fontWeight: on ? '700' : '500', color: on ? theme.text : theme.textSecondary }}>
               {o.label}
             </Text>
-          </Pressable>
+          </PressableScale>
         );
       })}
     </View>
@@ -326,10 +457,19 @@ export function Segmented<V extends string>({
 }
 
 /** A square toggle showing the veg or non-veg mark. */
-export function DietToggle({ diet, selected, onPress }: { diet: Exclude<Diet, 'unknown'>; selected: boolean; onPress: () => void }) {
+export function DietToggle({
+  diet,
+  selected,
+  onPress,
+}: {
+  diet: Exclude<Diet, 'unknown'>;
+  selected: boolean;
+  onPress: () => void;
+}) {
   const theme = useTheme();
   return (
-    <Pressable
+    <PressableScale
+      scaleTo={0.9}
       accessibilityRole="checkbox"
       accessibilityLabel={diet === 'veg' ? 'Veg' : 'Non-veg'}
       accessibilityState={{ checked: selected }}
@@ -342,7 +482,7 @@ export function DietToggle({ diet, selected, onPress }: { diet: Exclude<Diet, 'u
           : { backgroundColor: theme.card, borderColor: theme.border },
       ]}>
       <DietMark diet={diet} size={14} />
-    </Pressable>
+    </PressableScale>
   );
 }
 
@@ -367,7 +507,8 @@ export function Field(props: TextInputProps & { label?: string }) {
 
 /* ----------------------------------------------------------------- badges */
 
-const AVATAR_COLORS = ['#E8611A', '#2F7DD1', '#1E8A5A', '#8E44AD', '#C0392B', '#B7791F', '#0E8C8C', '#D6336C'];
+// Muted, distinct tones that read well with white initials in light and dark mode.
+const AVATAR_COLORS = ['#B9653F', '#5B7FA6', '#5A8A6E', '#8A73A8', '#A85A6A', '#A0884A', '#4F8A8A', '#7D7F8E'];
 
 export function avatarColor(index: number) {
   return AVATAR_COLORS[((index % AVATAR_COLORS.length) + AVATAR_COLORS.length) % AVATAR_COLORS.length];
@@ -475,7 +616,13 @@ export function Tag({ label, icon, tone = 'muted' }: { label: string; icon?: Ico
 const styles = StyleSheet.create({
   scroll: { padding: 16, paddingBottom: 40, alignItems: 'center' },
   inner: { width: '100%', maxWidth: MaxContentWidth, gap: 12 },
-  footer: { paddingHorizontal: 16, paddingTop: 12, paddingBottom: 12, borderTopWidth: StyleSheet.hairlineWidth, alignItems: 'center' },
+  footer: {
+    paddingHorizontal: 16,
+    paddingTop: 12,
+    paddingBottom: 12,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    alignItems: 'center',
+  },
   steps: { flexDirection: 'row', gap: 6, marginBottom: 4 },
   step: { flex: 1, gap: 6 },
   stepBar: { height: 4, borderRadius: 2 },
@@ -490,7 +637,7 @@ const styles = StyleSheet.create({
     padding: 16,
     gap: 12,
     borderWidth: StyleSheet.hairlineWidth,
-    boxShadow: '0 1px 3px rgba(40, 30, 20, 0.06)',
+    boxShadow: '0 1px 2px rgba(40, 30, 20, 0.04), 0 4px 16px rgba(40, 30, 20, 0.04)',
   },
   button: {
     flexDirection: 'row',
@@ -516,10 +663,32 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
   },
   segmented: { flexDirection: 'row', borderRadius: 10, padding: 3, flex: 1 },
-  segment: { flex: 1, flexDirection: 'row', gap: 4, alignItems: 'center', justifyContent: 'center', paddingVertical: 7, borderRadius: 8 },
-  dietToggle: { width: 38, height: 38, borderRadius: 10, borderWidth: 1.5, alignItems: 'center', justifyContent: 'center' },
+  segment: {
+    flex: 1,
+    flexDirection: 'row',
+    gap: 4,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 7,
+    borderRadius: 8,
+  },
+  dietToggle: {
+    width: 38,
+    height: 38,
+    borderRadius: 10,
+    borderWidth: 1.5,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   input: { borderWidth: 1, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 11, fontSize: 16 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' },
   banner: { flexDirection: 'row', gap: 10, alignItems: 'flex-start', borderRadius: 12, padding: 12 },
-  tag: { flexDirection: 'row', alignItems: 'center', gap: 4, borderRadius: 6, paddingHorizontal: 6, paddingVertical: 2 },
+  tag: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    borderRadius: 6,
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+  },
 });

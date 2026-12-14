@@ -61,6 +61,16 @@ If photo reading fails in an installed build, deploy the server by hand with `np
 | `src/app/*.tsx` | Screens: home, review, people, assign, summary |
 | `src/state/session.tsx` | The current bill, people and who-had-what |
 
+## Features
+
+- Bill photo → items, on the phone (free, offline), with AI as an option
+- Pick dishes per person; GST follows food, VAT follows drinks, service charge follows everything
+- Veg-only and no-alcohol preferences; "Split it all" for quick equal splits
+- "It's on us": the group covers someone's share (birthdays, farewells)
+- Pick who paid and their UPI ID: everyone gets a Pay button and a WhatsApp-ready reminder
+
+How it compares with other apps, and the roadmap: [docs/product-strategy.md](docs/product-strategy.md).
+
 ## Not built yet
 
 - Joining from friends' phones with the share code (needs a backend such as Supabase)
