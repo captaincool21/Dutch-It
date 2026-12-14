@@ -14,30 +14,64 @@ export interface OcrRect {
 export interface OcrLine {
   text: string;
   frame: OcrRect;
+  /** The words in the line. Used to measure how tilted the photo is. */
+  elements?: { frame: OcrRect }[];
 }
 
-// ---------------------------------------------------------------- rows
+const cx = (r: OcrRect) => (r.left + r.right) / 2;
+const cy = (r: OcrRect) => (r.top + r.bottom) / 2;
+const median = (xs: number[]) => {
+  const s = [...xs].sort((a, b) => a - b);
+  return s.length ? s[Math.floor(s.length / 2)] : 0;
+};
+
+/**
+ * How much the text slopes (drop in y per unit of x), measured from the words
+ * of each recognised line. A bill photographed at a slight angle slopes, so a
+ * price on the right sits higher or lower than its name on the left.
+ */
+export function estimateSkew(lines: OcrLine[]): number {
+  const slopes: number[] = [];
+  for (const line of lines) {
+    const els = line.elements ?? [];
+    if (els.length < 2) continue;
+    const first = els[0].frame;
+    const last = els[els.length - 1].frame;
+    const dx = cx(last) - cx(first);
+    if (dx <= (first.bottom - first.top) * 2) continue; // too short to measure
+    slopes.push((cy(last) - cy(first)) / dx);
+  }
+  if (slopes.length < 2) return 0;
+  const m = median(slopes);
+  return Math.abs(m) < 0.35 ? m : 0;
+}
 
 /**
  * Bills are printed in columns ("Paneer Tikka ........ 320.00"), and text
  * recognition often returns the name and the price as separate lines.
- * Put back together everything that sits on the same printed row.
+ * Put back together everything that sits on the same printed row, allowing
+ * for a photo taken at a slight angle.
  */
 export function groupIntoRows(lines: OcrLine[]): string[] {
   const usable = lines.filter((l) => l.text.trim() && l.frame.bottom > l.frame.top);
   if (usable.length === 0) return [];
 
-  const heights = usable.map((l) => l.frame.bottom - l.frame.top).sort((a, b) => a - b);
-  const median = heights[Math.floor(heights.length / 2)];
-  const center = (l: OcrLine) => (l.frame.top + l.frame.bottom) / 2;
+  const skew = estimateSkew(usable);
+  // Line boxes get taller when the text is tilted, so measure height on words where we can.
+  const wordHeights = usable.flatMap((l) => (l.elements ?? []).map((e) => e.frame.bottom - e.frame.top));
+  const lineHeight = median(
+    wordHeights.length ? wordHeights : usable.map((l) => l.frame.bottom - l.frame.top),
+  );
+  // Where the line would sit if the photo were straight.
+  const level = (l: OcrLine) => cy(l.frame) - skew * cx(l.frame);
 
-  const sorted = [...usable].sort((a, b) => center(a) - center(b));
+  const sorted = [...usable].sort((a, b) => level(a) - level(b));
   const rows: OcrLine[][] = [];
   for (const line of sorted) {
     const row = rows[rows.length - 1];
     if (row) {
-      const rowCenter = row.reduce((s, l) => s + center(l), 0) / row.length;
-      if (Math.abs(center(line) - rowCenter) <= median * 0.5) {
+      const rowLevel = row.reduce((s, l) => s + level(l), 0) / row.length;
+      if (Math.abs(level(line) - rowLevel) <= lineHeight * 0.6) {
         row.push(line);
         continue;
       }

@@ -6,7 +6,8 @@ import { View } from 'react-native';
 import { Banner, Button, Card, Icon, Row, Screen, T, type IconName } from '@/components/kit';
 import { useTheme } from '@/hooks/use-theme';
 import { SAMPLE_BILL } from '@/lib/sample-bill';
-import { pickReceipt, readOnDevice, readWithAI } from '@/lib/scan';
+import { isOnDeviceReadingAvailable } from '@/lib/ocr';
+import { AiUnavailableError, pickReceipt, readOnDevice, readWithAI } from '@/lib/scan';
 import type { Bill } from '@/lib/types';
 import { useSession } from '@/state/session';
 
@@ -47,8 +48,15 @@ export default function HomeScreen() {
         dispatch({ type: 'start', bill, source: 'ai', receipt: image });
       } catch (e) {
         // 3. Neither worked: type the items in by hand, with the photo for reference.
+        const parts: string[] = [];
+        if (isOnDeviceReadingAvailable()) {
+          parts.push(
+            "Couldn't find the items in this photo. A flat, straight-on photo in good light works best, or add the items below.",
+          );
+        }
+        if (!(e instanceof AiUnavailableError) || parts.length === 0) parts.push(message(e));
         const empty: Bill = { restaurant: '', currency: 'INR', items: [], charges: [] };
-        dispatch({ type: 'start', bill: empty, source: 'manual', receipt: image, note: message(e) });
+        dispatch({ type: 'start', bill: empty, source: 'manual', receipt: image, note: parts.join(' ') });
       }
       router.push('/review');
     } catch (e) {

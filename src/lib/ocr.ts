@@ -3,7 +3,7 @@ import { Platform } from 'react-native';
 import type { OcrLine } from './receipt-parser';
 
 type RecognizeText = (imagePath: string) => Promise<{
-  blocks: { lines: { text: string; frame: OcrLine['frame'] }[] }[];
+  blocks: { lines: { text: string; frame: OcrLine['frame']; elements?: { frame: OcrLine['frame'] }[] }[] }[];
 }>;
 
 let cached: RecognizeText | null | undefined;
@@ -34,5 +34,5 @@ export async function recognizeOnDevice(imageUri: string): Promise<OcrLine[] | n
   const recognize = loadRecognizer();
   if (!recognize) return null;
   const result = await recognize(imageUri);
-  return result.blocks.flatMap((b) => b.lines.map((l) => ({ text: l.text, frame: l.frame })));
+  return result.blocks.flatMap((b) => b.lines.map((l) => ({ text: l.text, frame: l.frame, elements: l.elements?.map((e) => ({ frame: e.frame })) })));
 }

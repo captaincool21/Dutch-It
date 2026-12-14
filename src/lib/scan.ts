@@ -51,6 +51,14 @@ export async function readOnDevice(image: PickedImage): Promise<Bill | null> {
 }
 
 /** Send the photo to our server route, which asks Claude to read the bill. */
+/** Reading with AI isn't switched on: the server has no Anthropic key. */
+export class AiUnavailableError extends Error {
+  constructor() {
+    super("Reading with AI isn't set up in this version of the app.");
+    this.name = 'AiUnavailableError';
+  }
+}
+
 export async function readWithAI(image: PickedImage): Promise<Bill> {
   // Relative URL: the dev server in development; in app builds, the hosted
   // server EAS deploys alongside the build (EXPO_UNSTABLE_DEPLOY_SERVER).
@@ -64,6 +72,7 @@ export async function readWithAI(image: PickedImage): Promise<Bill> {
   } catch {
     throw new Error("Couldn't reach the AI bill reader. Check your internet connection.");
   }
+  if (res.status === 503) throw new AiUnavailableError();
   const body = await res.json().catch(() => null);
   if (!res.ok || !body?.bill) {
     throw new Error(body?.error ?? `Could not read the bill (error ${res.status}).`);

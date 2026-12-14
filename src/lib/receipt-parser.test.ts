@@ -129,3 +129,75 @@ describe('messy input', () => {
     expect(bill.items[0]?.name).toBe('Pan Fried Noodles');
   });
 });
+
+describe('tilted photos', () => {
+  // Lay text out like a printed bill: one piece of text per column, each word with its own box.
+  // Then rotate the whole page, as when the phone is held at a slight angle.
+  const CHAR_W = 10;
+  const LINE_H = 16;
+  function piece(text: string, col: number, row: number, angleDeg: number): OcrLine {
+    const rad = (angleDeg * Math.PI) / 180;
+    const rot = (x: number, y: number) => ({
+      x: x * Math.cos(rad) - y * Math.sin(rad),
+      y: x * Math.sin(rad) + y * Math.cos(rad),
+    });
+    const box = (x0: number, x1: number) => {
+      const y0 = row * LINE_H * 1.4;
+      const y1 = y0 + LINE_H;
+      const pts = [rot(x0, y0), rot(x1, y0), rot(x0, y1), rot(x1, y1)];
+      return {
+        left: Math.min(...pts.map((p) => p.x)),
+        right: Math.max(...pts.map((p) => p.x)),
+        top: Math.min(...pts.map((p) => p.y)),
+        bottom: Math.max(...pts.map((p) => p.y)),
+      };
+    };
+    const x0 = col * CHAR_W;
+    const elements: { frame: ReturnType<typeof box> }[] = [];
+    let x = x0;
+    for (const word of text.split(' ')) {
+      elements.push({ frame: box(x, x + word.length * CHAR_W) });
+      x += (word.length + 1) * CHAR_W;
+    }
+    return { text, frame: box(x0, x0 + text.length * CHAR_W), elements };
+  }
+
+  const ITEMS: [string, string, string][] = [
+    ['1 TAMATAR DA SHORBA', '389.00', '389.00'],
+    ['1 MISSI ROTI.', '85.00', '85.00'],
+    ['1 DAL MAKHANI', '489.00', '489.00'],
+    ['1 PANEER KADAI..', '579.00', '579.00'],
+    ['1 AMRITSARI MASALA PAPAD', '125.00', '125.00'],
+    ['1 MASALA THUMS UP', '165.00', '165.00'],
+    ['1 JEERA RICE', '289.00', '289.00'],
+  ];
+
+  function bill(angle: number): OcrLine[] {
+    const lines: OcrLine[] = [
+      piece('OYE KAKE - Eco World', 8, 0, angle),
+      piece('RAP HOSPITALITY LLP', 9, 1, angle),
+      piece('Qty Particulars', 0, 3, angle),
+      piece('Rate', 30, 3, angle),
+      piece('Amount', 38, 3, angle),
+    ];
+    ITEMS.forEach(([name, rate, amount], i) => {
+      lines.push(piece(name, 0, 4 + i, angle), piece(rate, 30, 4 + i, angle), piece(amount, 38, 4 + i, angle));
+    });
+    lines.push(piece('Total Items: 7', 0, 12, angle), piece('Total Qty: 7', 26, 12, angle));
+    return lines;
+  }
+
+  it.each([0, 3, -3, 5, -6])('reads every item when the photo is tilted %d degrees', (angle) => {
+    const { bill: b } = parseReceiptLines(bill(angle));
+    expect(b.restaurant).toBe('OYE KAKE - Eco World');
+    expect(b.items.map((i) => [i.name, i.amount])).toEqual([
+      ['TAMATAR DA SHORBA', 38900],
+      ['MISSI ROTI.', 8500],
+      ['DAL MAKHANI', 48900],
+      ['PANEER KADAI', 57900],
+      ['AMRITSARI MASALA PAPAD', 12500],
+      ['MASALA THUMS UP', 16500],
+      ['JEERA RICE', 28900],
+    ]);
+  });
+});
