@@ -239,6 +239,8 @@ export function parseReceiptRows(rawRows: string[]): ParseResult {
   let printedSubtotal: number | undefined;
   let restaurant = '';
   let seenItem = false;
+  // "Qty Particulars Rate Amount": the number before each dish is how many, not a serial number.
+  const quantityFirst = rows.some((r) => /^\W*[qo0]ty\b.*\b(particulars?|items?|description|name|dish)\b/i.test(r));
   /** Items whose quantity x rate disagrees with the printed amount: one of them was misread. */
   const doubts: { index: number; amount: number }[] = [];
 
@@ -310,9 +312,16 @@ export function parseReceiptRows(rawRows: string[]): ParseResult {
       if (Number.isInteger(q) && q > 0 && q <= 50 && q !== amount) quantity = q;
     }
     const lead = name.match(/^(\d{1,2})\s*[x×*]\s*(.+)$/i);
+    const front = Number(name.match(/^(\d{1,2})\s+\S/)?.[1] ?? 0);
     if (lead) {
       quantity = Number(lead[1]);
       name = lead[2];
+    } else if (front > 0 && numbers.length <= 2) {
+      // "4 Butter Naan 60.00 240.00". Without the heading, trust it only if the sum works out.
+      const rate = numbers.length === 2 ? numbers[0] : undefined;
+      const adds = rate !== undefined && Math.abs(front * rate - amount) < 1;
+      if (adds || quantityFirst) quantity = front;
+      if (quantityFirst && rate !== undefined && !adds) expected = minor(front * rate);
     }
     // Leading serial numbers ("1 Paneer Tikka") and stray symbols.
     name = name.replace(/^\d{1,3}[.)\s]+/, '').replace(/[.\-_:]{2,}/g, ' ').replace(/\s+/g, ' ').trim();

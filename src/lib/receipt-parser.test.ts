@@ -255,3 +255,34 @@ Thank You .`.split('\n');
     expect(bill.items.map((i) => i.amount)).toEqual([12500000, 15000000, 28000]);
   });
 });
+
+describe('quantity printed before the dish', () => {
+  const read = (...rows: string[]) => parseReceiptRows(rows).bill.items.map((i) => [i.name, i.quantity, i.amount]);
+
+  it('is used when quantity x rate gives the amount', () => {
+    expect(read('4 BUTTER NAAN 60.00 240.00', '4 TANDOORI ROTI 15.00 60.00')).toEqual([
+      ['BUTTER NAAN', 4, 24000],
+      ['TANDOORI ROTI', 4, 6000],
+    ]);
+  });
+
+  it('is used when the heading says so, even with no rate', () => {
+    expect(read('Qty Particulars Amount', '2 PANEER TIKKA 640.00', '1 7 UP 40.00')).toEqual([
+      ['PANEER TIKKA', 2, 64000],
+      ['7 UP', 1, 4000],
+    ]);
+  });
+
+  it('does not take a serial number for a quantity', () => {
+    expect(read('Sr Item Qty Rate Amount', '3 Paneer Tikka 320.00 320.00', '4 Dal Makhani 280.00', '5 Butter Naan 2 60.00 120.00', '6 Jeera Rice 2 360.00')).toEqual([
+      ['Paneer Tikka', 1, 32000],
+      ['Dal Makhani', 1, 28000],
+      ['Butter Naan', 2, 12000],
+      ['Jeera Rice', 2, 36000],
+    ]);
+  });
+
+  it('helps correct a misread amount', () => {
+    expect(read('Qty Particulars Rate Amount', '4 BUTTER NAAN 60.00 248.00', '1 DAL 280.00 280.00', 'Sub Total 520.00')[0]).toEqual(['BUTTER NAAN', 4, 24000]);
+  });
+});
