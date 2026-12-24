@@ -67,6 +67,7 @@ const ICONS = {
   bank: { ios: 'building.columns', android: 'account_balance', web: 'account_balance' },
   cash: { ios: 'banknote', android: 'payments', web: 'payments' },
   chevronRight: { ios: 'chevron.right', android: 'chevron_right', web: 'chevron_right' },
+  shield: { ios: 'lock.shield', android: 'shield', web: 'shield' },
   link: { ios: 'link', android: 'link', web: 'link' },
   sun: { ios: 'sun.max', android: 'light_mode', web: 'light_mode' },
   moon: { ios: 'moon', android: 'dark_mode', web: 'dark_mode' },

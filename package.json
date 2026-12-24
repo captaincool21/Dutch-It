@@ -58,7 +58,7 @@
     "build:android": "npx eas-cli@latest build --platform android --profile preview",
     "build:ios": "npx eas-cli@latest build --platform ios --profile preview",
     "build:all": "npx eas-cli@latest build --platform all --profile production",
-    "deploy:server": "expo export --platform web && npx eas-cli@latest deploy --environment preview"
+    "deploy:server": "expo export --platform web && npx eas-cli@latest deploy --prod --environment preview"
   },
   "private": true,
   "jest": {

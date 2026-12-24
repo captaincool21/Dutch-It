@@ -75,10 +75,11 @@ export default function MoreScreen() {
         <ListRow
           leading={<IconBadge name="upload" />}
           title="Back up"
-          subtitle="Your data is only on this device. Photos aren't included."
+          subtitle="Keep a copy somewhere safe. Photos aren't included."
           onPress={() => share(`dutch-it-backup-${today()}.json`, JSON.stringify(ledger), 'application/json')}
         />
         <ListRow leading={<IconBadge name="restart" />} title="Restore a backup" subtitle="Paste the contents of a backup file" onPress={() => setRestoring((r) => !r)} />
+        <ListRow leading={<IconBadge name="shield" />} title="Privacy policy" subtitle="What stays on your phone and what goes online" onPress={() => router.push('/privacy')} />
       </Card>
       {restoring ? (
         <Card>

@@ -112,6 +112,17 @@ Then:
 Builds also deploy the payment server to EAS Hosting (`EXPO_UNSTABLE_DEPLOY_SERVER` in `eas.json`, an alpha Expo feature).
 If the card or wallet page fails to open in an installed build, deploy the server by hand with `npm run deploy:server`.
 
+### Icons and privacy policy
+
+All icons are drawn by `python scripts/make_icons.py` (needs Pillow), including the Play Store one in
+`docs/play-store-icon.png`. Change the shape or colours there, not in the image files.
+
+The privacy policy is `src/app/privacy.tsx`: in the app under More, and on the web at `/privacy` once deployed.
+`npm run deploy:server` keeps that address the same each time (`https://dutchit.expo.app/privacy`), so it can be given to
+the Play Store. Update the policy whenever the app starts storing or sending something new.
+
+Each installed app talks to the server version it was built with, so server changes reach phones with the next build.
+
 ## Where things are
 
 | Path | What |

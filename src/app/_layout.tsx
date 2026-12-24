@@ -48,6 +48,7 @@ export default function RootLayout() {
             <Stack.Screen name="expense/edit" options={{ title: 'Expense' }} />
             <Stack.Screen name="settle" options={{ title: 'Settle up' }} />
             <Stack.Screen name="insights" options={{ title: 'Spending' }} />
+            <Stack.Screen name="privacy" options={{ title: 'Privacy policy' }} />
             <Stack.Screen name="join/[code]" options={{ title: 'Join a bill' }} />
             <Stack.Screen name="review" options={{ title: 'Check the bill' }} />
             <Stack.Screen name="people" options={{ title: 'Who was there?' }} />
