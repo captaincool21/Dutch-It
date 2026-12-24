@@ -1,6 +1,6 @@
-// Turns text recognised on the phone (no AI) into a Bill using simple rules.
+// Turns the text read from a photo into a Bill using simple rules (no AI).
 // It will not be perfect on every bill; the review screen is where people fix
-// what it got wrong, and "Read with AI" is there for hard bills.
+// what it got wrong.
 
 import type { Bill, BillItem, Category, Charge, ChargeScope, Diet } from './types';
 
@@ -79,6 +79,24 @@ export function groupIntoRows(lines: OcrLine[]): string[] {
     rows.push([line]);
   }
 
+  const rowLevel = (row: OcrLine[]) => row.reduce((s, l) => s + level(l), 0) / row.length;
+  const text = (row: OcrLine[]) => row.map((l) => l.text).join(' ');
+  // A bill seen at an angle can lift the prices off their names. Put a row that is
+  // only prices back with the closest row that is only a name.
+  const priceOnly = (row: OcrLine[]) => /\d[.,]\d{2}\b/.test(text(row)) && !/[a-z]{2}/i.test(text(row));
+  const nameOnly = (row: OcrLine[]) => /[a-z]{3}/i.test(text(row)) && !/\d[.,]\d{2}\b/.test(text(row));
+  for (let i = 0; i < rows.length; i++) {
+    if (!priceOnly(rows[i])) continue;
+    const near = [i - 1, i + 1]
+      .filter((k) => rows[k] && nameOnly(rows[k]))
+      .map((k) => ({ k, gap: Math.abs(rowLevel(rows[k]) - rowLevel(rows[i])) }))
+      .sort((a, b) => a.gap - b.gap)[0];
+    if (!near || near.gap > lineHeight * 1.3) continue;
+    rows[near.k].push(...rows[i]);
+    rows.splice(i, 1);
+    i--;
+  }
+
   return rows.map((row) =>
     row
       .sort((a, b) => a.frame.left - b.frame.left)
@@ -137,7 +155,7 @@ const IGNORE = [
   'captain', 'order no', 'token', 'pincode', 'thank you', 'visit again',
   'card', 'cash', 'upi', 'paid', 'change', 'tender', 'items', 'total qty', 'qty',
 ];
-const GRAND_TOTAL = ['grand total', 'total payable', 'net amount', 'amount payable', 'net payable', 'bill amount', 'total amount', 'net total', 'total due', 'amount due'];
+const GRAND_TOTAL = ['grand total', 'grandtotal', 'total payable', 'net amount', 'amount payable', 'net payable', 'bill amount', 'total amount', 'net total', 'total due', 'amount due'];
 const SUBTOTAL = ['sub total', 'subtotal', 'sub-total', 'item total', 'food total', 'gross amount', 'gross total', 'taxable amount', 'taxable value'];
 const ROUND_OFF = ['round off', 'roundoff', 'round-off', 'rounding', 'rounded off'];
 const TAX = ['cgst', 'sgst', 'igst', 'utgst', 'gst', 'vat', 'cess', 'service tax', 'tax', 'sales tax'];
@@ -207,6 +225,8 @@ export function parseReceiptRows(rawRows: string[]): ParseResult {
   let printedSubtotal: number | undefined;
   let restaurant = '';
   let seenItem = false;
+  /** Items whose quantity x rate disagrees with the printed amount: one of them was misread. */
+  const doubts: { index: number; amount: number }[] = [];
 
   rows.forEach((row, index) => {
     if (!row) return;
@@ -217,7 +237,7 @@ export function parseReceiptRows(rawRows: string[]): ParseResult {
 
     // Restaurant name: the first proper line of text near the top.
     if (!restaurant && !seenItem && index < 6 && numbers.length === 0 && hasLetters && !has(lower, IGNORE) && label.length >= 3) {
-      restaurant = label.replace(/[^\p{L}\p{N}&'.,() -]/gu, '').trim();
+      restaurant = label.replace(/[^\p{L}\p{N}&'.,() -]/gu, '').replace(/^[^\p{L}\p{N}]+/u, '').replace(/\b0(?=[A-Z]{2})/g, 'O').trim();
       return;
     }
 
@@ -265,9 +285,11 @@ export function parseReceiptRows(rawRows: string[]): ParseResult {
     // "2 360.00" (qty amount) or "2 x Old Monk ... 360.00".
     let quantity = 1;
     let name = label;
+    let expected: number | undefined;
     if (numbers.length >= 3) {
       const [q, rate, total] = numbers.slice(-3);
       if (Number.isInteger(q) && q > 0 && Math.abs(q * rate - total) < 1) quantity = q;
+      else if (Number.isInteger(q) && q > 0 && q <= 50) expected = minor(q * rate);
     } else if (numbers.length === 2) {
       const [q] = numbers;
       if (Number.isInteger(q) && q > 0 && q <= 50 && q !== amount) quantity = q;
@@ -281,6 +303,7 @@ export function parseReceiptRows(rawRows: string[]): ParseResult {
     name = name.replace(/^\d{1,3}[.)\s]+/, '').replace(/[.\-_:]{2,}/g, ' ').replace(/\s+/g, ' ').trim();
     if (name.length < 2) return;
 
+    if (expected !== undefined) doubts.push({ index: items.length, amount: expected });
     seenItem = true;
     const category = guessCategory(name);
     items.push({
@@ -292,6 +315,14 @@ export function parseReceiptRows(rawRows: string[]): ParseResult {
       diet: guessDiet(name, category),
     });
   });
+
+  // If using quantity x rate makes the items add up to the printed subtotal, the amount was the misread one.
+  const target = printedSubtotal;
+  const sum = items.reduce((t, i) => t + i.amount, 0);
+  if (target !== undefined && sum !== target) {
+    const fix = doubts.find((d) => sum - items[d.index].amount + d.amount === target);
+    if (fix) items[fix.index].amount = fix.amount;
+  }
 
   return {
     bill: {

@@ -40,7 +40,6 @@ const ICONS = {
   plus: { ios: 'plus', android: 'add', web: 'add' },
   trash: { ios: 'trash', android: 'delete', web: 'delete' },
   share: { ios: 'square.and.arrow.up', android: 'share', web: 'share' },
-  sparkles: { ios: 'sparkles', android: 'auto_awesome', web: 'auto_awesome' },
   warning: { ios: 'exclamationmark.triangle.fill', android: 'warning', web: 'warning' },
   ok: { ios: 'checkmark.circle.fill', android: 'check_circle', web: 'check_circle' },
   info: { ios: 'info.circle', android: 'info', web: 'info' },
@@ -55,6 +54,19 @@ const ICONS = {
   chat: { ios: 'message', android: 'chat', web: 'chat' },
   chevronDown: { ios: 'chevron.down', android: 'expand_more', web: 'expand_more' },
   chevronUp: { ios: 'chevron.up', android: 'expand_less', web: 'expand_less' },
+  home: { ios: 'house.fill', android: 'home', web: 'home' },
+  person: { ios: 'person.fill', android: 'person', web: 'person' },
+  history: { ios: 'clock.arrow.circlepath', android: 'history', web: 'history' },
+  more: { ios: 'ellipsis', android: 'more_horiz', web: 'more_horiz' },
+  search: { ios: 'magnifyingglass', android: 'search', web: 'search' },
+  repeat: { ios: 'repeat', android: 'repeat', web: 'repeat' },
+  chart: { ios: 'chart.bar.fill', android: 'bar_chart', web: 'bar_chart' },
+  download: { ios: 'square.and.arrow.down', android: 'download', web: 'download' },
+  upload: { ios: 'square.and.arrow.up', android: 'upload', web: 'upload' },
+  card: { ios: 'creditcard.fill', android: 'credit_card', web: 'credit_card' },
+  bank: { ios: 'building.columns', android: 'account_balance', web: 'account_balance' },
+  cash: { ios: 'banknote', android: 'payments', web: 'payments' },
+  chevronRight: { ios: 'chevron.right', android: 'chevron_right', web: 'chevron_right' },
   everyone: { ios: 'person.3', android: 'groups', web: 'groups' },
 } as const;
 
@@ -159,17 +171,20 @@ export function Screen({
   footer,
   step,
   topInset,
+  tab,
 }: {
   children: ReactNode;
   footer?: ReactNode;
   step?: 1 | 2 | 3 | 4;
   /** For screens without a header. */
   topInset?: boolean;
+  /** For screens above the tab bar, which already covers the bottom edge. */
+  tab?: boolean;
 }) {
   const theme = useTheme();
   return (
     <SafeAreaView
-      edges={topInset ? ['top', 'bottom'] : ['bottom']}
+      edges={tab ? ['top'] : topInset ? ['top', 'bottom'] : ['bottom']}
       style={{ flex: 1, backgroundColor: theme.background }}>
       <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
         <View style={styles.inner}>
@@ -501,6 +516,58 @@ export function Field(props: TextInputProps & { label?: string }) {
           style,
         ]}
       />
+    </View>
+  );
+}
+
+/** One tappable line in a list: something on the left, words, an amount on the right. */
+export function ListRow({
+  leading,
+  title,
+  subtitle,
+  right,
+  onPress,
+}: {
+  leading?: ReactNode;
+  title: string;
+  subtitle?: string;
+  right?: ReactNode;
+  onPress?: () => void;
+}) {
+  const theme = useTheme();
+  const inner = (
+    <>
+      {leading}
+      <View style={{ flex: 1, gap: 2 }}>
+        <T style={{ fontWeight: '600' }} numberOfLines={1}>
+          {title}
+        </T>
+        {subtitle ? (
+          <T variant="small" muted numberOfLines={2}>
+            {subtitle}
+          </T>
+        ) : null}
+      </View>
+      {right}
+      {onPress ? <Icon name="chevronRight" size={18} color={theme.textSecondary} /> : null}
+    </>
+  );
+  const style: ViewStyle = { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10 };
+  return onPress ? (
+    <PressableScale scaleTo={0.99} accessibilityRole="button" onPress={onPress} style={style}>
+      {inner}
+    </PressableScale>
+  ) : (
+    <View style={style}>{inner}</View>
+  );
+}
+
+/** A round icon used at the start of a list line. */
+export function IconBadge({ name }: { name: IconName }) {
+  const theme = useTheme();
+  return (
+    <View style={{ width: 36, height: 36, borderRadius: 10, backgroundColor: theme.accentSoft, alignItems: 'center', justifyContent: 'center' }}>
+      <Icon name={name} size={18} color={theme.accent} />
     </View>
   );
 }

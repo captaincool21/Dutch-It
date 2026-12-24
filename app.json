@@ -46,7 +46,10 @@
           "photosPermission": "Dutch It opens your photos so you can choose a picture of a bill.",
           "microphonePermission": false
         }
-      ]
+      ],
+      "expo-sqlite",
+      "expo-web-browser",
+      "expo-sharing"
     ],
     "experiments": {
       "typedRoutes": true,

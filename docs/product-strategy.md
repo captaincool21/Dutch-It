@@ -1,72 +1,111 @@
-# Dutch It: how it stands out, and what to build next (India first)
+# Dutch It: how it compares, and what to build next (India first)
+
+Checked in December 2026 against each company's own site, help pages or store listing. Apps change often, so check again before using this in public.
 
 ## The market today
 
-| App | What it does well | Where it falls short for an Indian table |
+| App | What it does well | Where Dutch It can be better |
 |---|---|---|
-| **Splitwise** | Groups and running balances, used everywhere | Free plan allows only 4 expenses a day; receipt scanning and no-ads are paid (Pro); splits are by amount, not by dish; no GST/VAT logic |
-| **Google Pay "Split an expense"** | Money requests built in, everyone already has it | One expense at a time, split by amount; no items, no taxes, no groups or balances over time |
-| **PhonePe split** | Same as Google Pay | Same as Google Pay |
-| **Splitkaro** | Reads bank and UPI SMS to log spends automatically | Built around tracking spends, not splitting a restaurant bill dish by dish |
-| **Split Circle, Settle Up, Tricount, Splid** | Free, no daily limits, offline, some UPI settle-up | All by amount: nobody picks the dishes they had; tax handling is manual |
+| **Splitwise** | Groups, balances, every kind of split, simplify debts, repeats, comments, 100+ currencies, sync. Pro adds receipt scanning **with splitting by item**, currency conversion, charts and search | Scanning, charts and search are paid. Reviewers complain about ads and a daily limit on free expenses |
+| **Splitkaro** | Made for India. **Splits item by item**, scans receipts, imports from Splitwise, reads bank and UPI messages | Free scanning is limited to 3 a month. No currency conversion |
+| **SplitSimple** | Splits by item and shares **tax and tip in proportion** | Not built around Indian taxes |
+| **Google Pay (India)** | Groups, shared expenses and settling up inside an app people already have | Splits an amount rather than reading a bill. Groups aren't available to 13–18 accounts |
+| **PhonePe** | Split Expenses with groups and balances, payment built in | Splits an amount rather than reading a bill |
 
-**The gap:** none of them split **by what each person actually ate and drank**, with **Indian taxes going only to the people they apply to**:
+**What this means:** splitting by dish is not new, and neither are groups. Dutch It can't win by claiming "nobody else does this". It can win by making a restaurant bill in India quick, free and exact.
 
-- GST on food.
-- VAT on liquor.
-- Service charge.
-- Round-off.
+## What Dutch It is good at
 
-That gap is where the arguments happen: the non-drinker paying for beer VAT, the veg friend splitting the butter chicken.
+1. **Bill reading that is free and private.** Our own reader runs on the device, with no AI service, no scan limit and no internet.
+2. **Tax follows the food.** GST is shared by food, VAT by drinks, service charge by everything, without anyone setting it up. A non-drinker never pays beer VAT.
+3. **Veg and no-alcohol preferences.** "Split with everyone" skips the veg friend on the chicken and the non-drinker on the beer.
+4. **"It's on us" treats.** The birthday person's share is spread over everyone else. We haven't checked whether other apps offer this.
+5. **Straight to UPI.** Google Pay, PhonePe or Paytm opens with the name and amount filled in, and the money goes directly to the friend.
+6. **Exact to the paisa.** Shares always add up to the printed total.
+7. **No account.** It works offline from the first minute.
 
-## What Dutch It already does that others don't
+## Splitwise features: what we have now
 
-1. **Bill photo → items, free and offline**: read on the phone (ML Kit), no account, no daily limit. AI is optional.
-2. **Dish-level picking** with shared dishes split only between the people who had them.
-3. **Tax follows the food**: GST is shared by food, VAT by drinks, service charge by everything. Each person sees their own GST/VAT lines.
-4. **Veg / no-alcohol preferences**: "Split with everyone" skips the veg friend on the chicken and the non-drinker on the beer.
-5. **"It's on us" treats**: the birthday person's share is spread equally over everyone else. Very Indian, and no other app has it.
-6. **UPI settle-up**: pick who paid and add their UPI ID. Everyone gets a **Pay ₹X** button that opens GPay / PhonePe / Paytm with the amount filled in, plus a WhatsApp-ready reminder.
-7. **Exact to the paisa**: shares always add up to the printed total.
+| Feature | Dutch It |
+|---|---|
+| Groups, friends, one-off IOUs | Yes |
+| Equal, exact, percent, shares, plus/minus splits | Yes |
+| Several people paying one expense | Yes |
+| Balances per group and per person, simplify debts | Yes |
+| Record payments, settle up | Yes |
+| Categories, group totals, spending charts | Yes |
+| Repeating expenses | Yes, added when the app is next opened |
+| Comments, edit history, restore deleted | Yes, on your own device only |
+| Search, CSV export, backup | Yes |
+| Default split for a group | Yes |
+| Split a scanned bill by item | Yes |
+| Other currencies | Yes, but you type the exchange rate |
+| Receipt photos | Yes in the phone app; not in the backup |
+| Sync, login, friends seeing the same group | **No: needs a server** |
+| Notifications and reminders sent by the app | **No: needs a server.** You can send a reminder on WhatsApp |
+| Automatic exchange rates | **No** |
+| Importing bank transactions | **No** |
+
+Sync is the biggest gap. Until it exists, one person keeps the group's record on their phone.
+
+## Paying inside the app
+
+| Way | How it works | Status |
+|---|---|---|
+| **UPI** | Opens the person's UPI app. Money goes straight to the friend, with no fee from us | Built. Needs testing with real apps |
+| **Friend's own payment page** | Opens a link the friend already has, such as Razorpay.me | Built |
+| **Card, wallet, net banking** | Opens a Razorpay checkout page inside the app | Built in **test mode only** |
+
+A normal payment gateway pays the business that owns the account, which would be Dutch It and not the friend. To move real money between friends by card or wallet we need:
+
+1. A registered business with verified details.
+2. Razorpay Route or a similar licensed service, so money is passed on to the friend.
+3. Identity checks for everyone who receives money.
+4. A decision on who pays the gateway's fee.
+5. Advice on RBI payment rules before launch.
+
+UPI avoids all of this, so it should stay the main way to pay.
 
 ## One app, different crowds
 
-| Crowd | What they care about | Feature that wins them |
+| Crowd | What they care about | What to lead with |
 |---|---|---|
-| **School students** (canteen, birthday treats, small amounts) | Simple, no sign-up, works without data, small amounts | No account, offline; "It's on us"; rounding to ₹1; quick "Split it all" |
-| **College students** (hostel, trips, Maggi runs, fests) | Many small expenses, trips, who-owes-whom over weeks | Groups with running balances, trip mode, cash + UPI, no daily cap |
-| **Interns / first jobbers** (team lunches, flatmates) | Fairness on unequal orders, rent and utilities | Dish-level split, recurring splits (rent, Wi-Fi, maid, cook), reminders |
-| **Office colleagues** (team lunches, cab pools, farewell gifts) | Speed, professionalism, one person pays on a corporate card | "Split it all", farewell/gift pools, per-person GST lines for reimbursement, export to PDF/Excel |
-| **Families / flatmates** | Monthly bills, groceries | Recurring bills, grocery item lists, monthly summary |
+| **School students** (canteen, birthday treats) | Simple, no sign-up, works without data | No account, offline, "It's on us", "Split it all" |
+| **College students** (hostel, trips, fests) | Many small expenses over weeks | Groups, balances, fewest payments, no daily limit |
+| **Interns and first jobbers** (team lunches, flatmates) | Fairness on unequal orders, rent | Dish-level split, repeating rent and Wi-Fi |
+| **Office colleagues** (team lunches, cabs) | Speed, one person pays | "Split it all", CSV export |
+| **Families and flatmates** | Monthly bills, groceries | Repeating bills, spending by month |
 
 ## Roadmap
 
-### Next (high impact, mostly in the app)
+### Next
 
-- **Groups and running balances**, saved on the phone (no account): "Hostel B-204", "Goa trip", "Team Lunch". Track who owes whom across bills, with a "settle up" that uses the fewest payments.
-- **Join by code from friends' phones**: the code is already shown. Needs a small backend (Supabase): each person picks their own dishes on their own phone.
-- **Round to ₹1 / ₹10 toggle** for people who don't want paise.
-- **Tip**: percentage or fixed, split like service charge.
-- **UPI QR**: show the payer's UPI QR on screen for people paying from another phone.
-- **Hindi and Hinglish** UI text; later Tamil, Telugu, Kannada, Bengali, Marathi.
-- **Haptics** on taps and when everything adds up (expo-haptics, needs a rebuild).
+- **Test the reader on real bills.** It has been measured on computer-made bills and one real photo. Collect 50 or more real ones, including faded and crumpled ones, and time it on a cheap Android phone.
+- **Sync and join by code.** Needs a server: everyone picks their own dishes on their own phone and sees the same group.
+- **Round to ₹1 or ₹10** for people who don't want paise.
+- **Tip**, as a percentage or a fixed amount.
+- **UPI QR** on screen for paying from another phone.
+- **Hindi and Hinglish**, then Tamil, Telugu, Kannada, Bengali and Marathi.
 
-### Later (needs more work or a backend)
+### Later
 
-- **Trip mode**: many expenses, many payers, multi-day.
-- **Canteen mode**: quick-add common items (chai ₹15, samosa ₹20) for school and college canteens.
-- **Recurring flat bills**: rent, electricity, Wi-Fi, maid, cook, split by room or equally.
-- **Pools**: farewell gifts, birthday cakes, office collections. Collect from everyone towards one target.
-- **Payment confirmation**: mark as paid; later, check UPI SMS (with permission) to tick off payments automatically.
-- **Reimbursement export**: PDF with each person's GST share for office claims.
-- **Swiggy / Zomato order import**: read the order screen or share-sheet text.
+- **Canteen mode**: quick-add common items such as chai and samosa.
+- **Pools**: farewell gifts and office collections towards one target.
+- **Office claims**: a PDF with each person's GST share.
+- **Swiggy and Zomato orders.**
+- **Real card and wallet payments**, once the steps above are done.
 
 ### Things to be careful with
 
-- **UPI links to personal UPI IDs**: some apps occasionally refuse them for safety. The app always shows the UPI ID and amount too, so people can pay by hand.
-- **Reading bills on the phone** depends on photo quality. Encourage flat, straight photos, and keep the review screen fast to fix.
-- **No accounts** is a feature for students. If accounts arrive with sync, keep a no-sign-up path (join by code, phone number later).
+- **UPI links to personal UPI IDs**: some apps refuse them for safety. The UPI ID stays visible so people can pay by hand.
+- **UPI apps don't report back**: we ask "Did the payment go through?" instead of assuming it did.
+- **Photo quality** matters. Keep the review screen quick to correct.
+- **Data lives on one device.** Remind people to back up until sync exists.
 
 ## Positioning line
 
 > **Dutch It: pay for what you had.** Snap the bill, pick your dishes, and everyone pays their exact share, GST and all, on UPI.
+
+## Sources
+
+splitwise.com and its store listings · splitkaro.com/splitwise-vs-splitkaro · splitsimpleapp.com/compare/splitkaro · support.google.com/pay/india (answers 11420982, 12025420, 15637646) · phonepe.com blog

@@ -84,9 +84,9 @@ export default function AssignScreen() {
       <Card style={{ backgroundColor: theme.accentSoft, borderColor: theme.accentSoft }}>
         <Row style={{ justifyContent: 'space-between', flexWrap: 'nowrap' }}>
           <View style={{ flexShrink: 1 }}>
-            <T style={{ fontWeight: '700' }}>{selected.name}&apos;s share so far</T>
+            <T style={{ fontWeight: '700' }}>{selected.name === 'You' ? 'Your' : `${selected.name}'s`} share so far</T>
             <T variant="small" muted>
-              Tap everything {selected.name} had, even if shared.
+              Tap everything {selected.name === 'You' ? 'you' : selected.name} had, even if shared.
             </T>
           </View>
           <Money

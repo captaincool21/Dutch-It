@@ -19,13 +19,30 @@ import {
   T,
 } from '@/components/kit';
 import { useTheme } from '@/hooks/use-theme';
+import { ME } from '@/lib/ledger';
+import { useLedger } from '@/state/ledger';
 import { useSession } from '@/state/session';
 
 export default function PeopleScreen() {
   const { state, dispatch } = useSession();
+  const { ledger } = useLedger();
   const theme = useTheme();
   const [name, setName] = useState('');
   if (!state.bill) return <Redirect href="/" />;
+
+  const groups = ledger.groups.filter((g) => !g.deletedAt);
+  const pickGroup = (id: string) => {
+    const group = groups.find((g) => g.id === id);
+    if (!group) return;
+    dispatch({
+      type: 'useGroup',
+      groupId: id,
+      people: group.memberIds.map((m) => {
+        const f = ledger.friends.find((x) => x.id === m);
+        return { id: m, name: m === ME ? ledger.me.name : (f?.name ?? 'Someone'), noAlcohol: !!f?.noAlcohol, vegOnly: !!f?.vegOnly };
+      }),
+    });
+  };
 
   const add = () => {
     if (!name.trim()) return;
@@ -63,6 +80,17 @@ export default function PeopleScreen() {
           Joining from friends&apos; phones comes with sync. For now, add everyone here and pass the phone around.
         </T>
       </Card>
+
+      {groups.length ? (
+        <>
+          <SectionHeader title="Start from a group" subtitle="Brings in its members. Remove anyone who wasn't there." />
+          <Row>
+            {groups.map((g) => (
+              <Chip key={g.id} label={g.name} selected={state.groupId === g.id} onPress={() => pickGroup(g.id)} />
+            ))}
+          </Row>
+        </>
+      ) : null}
 
       <SectionHeader
         title="Who was there?"

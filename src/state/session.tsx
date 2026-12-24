@@ -11,7 +11,7 @@ import type { Bill, BillItem, Charge, Person, Shares } from '@/lib/types';
 
 export interface SessionState {
   bill: Bill | null;
-  /** The photo, kept so the bill can be read again with AI. */
+  /** The photo, shown while checking what was read. */
   receipt?: PickedImage;
   source?: BillSource;
   /** Why the bill could not be read automatically, if it couldn't. */
@@ -23,11 +23,18 @@ export interface SessionState {
   payerId?: string;
   /** The payer's UPI ID, for one-tap payment links. */
   payerUpi?: string;
+  /** The saved group this bill belongs to, if one was chosen. */
+  groupId?: string;
+  /** Set once the split has been added to the group, so it isn't added twice. */
+  savedAs?: string;
+  /** Who each person on this bill is in the saved ledger. */
+  ledgerIds?: Record<string, string>;
+  /** People who have paid their share of this bill back. */
+  paidBack?: Record<string, boolean>;
 }
 
 type Action =
   | { type: 'start'; bill: Bill; source: BillSource; receipt?: PickedImage; note?: string }
-  | { type: 'replaceBill'; bill: Bill; source: BillSource }
   | { type: 'updateBill'; patch: Partial<Omit<Bill, 'items' | 'charges'>> }
   | { type: 'updateItem'; id: string; patch: Partial<BillItem> }
   | { type: 'addItem' }
@@ -36,6 +43,9 @@ type Action =
   | { type: 'addCharge' }
   | { type: 'removeCharge'; id: string }
   | { type: 'addPerson'; name: string }
+  | { type: 'useGroup'; groupId: string; people: Person[] }
+  | { type: 'saved'; entryId: string; ledgerIds: Record<string, string> }
+  | { type: 'paidBack'; personId: string }
   | { type: 'updatePerson'; id: string; patch: Partial<Person> }
   | { type: 'removePerson'; id: string }
   | { type: 'toggleShare'; itemId: string; personId: string }
@@ -63,9 +73,6 @@ function reducer(state: SessionState, action: Action): SessionState {
   switch (action.type) {
     case 'start':
       return { bill: action.bill, receipt: action.receipt, source: action.source, note: action.note, people: [], shares: {}, code: makeCode() };
-    case 'replaceBill':
-      // Items change, so earlier picks no longer apply.
-      return { ...state, bill: action.bill, source: action.source, note: undefined, shares: {} };
     case 'updateBill':
       return withBill(state, (b) => ({ ...b, ...action.patch }));
     case 'updateItem':
@@ -99,6 +106,12 @@ function reducer(state: SessionState, action: Action): SessionState {
       if (!name) return state;
       return { ...state, people: [...state.people, { id: newId('p'), name, noAlcohol: false, vegOnly: false }] };
     }
+    case 'useGroup':
+      return { ...state, groupId: action.groupId, people: action.people, shares: {}, payerId: undefined, payerUpi: undefined, savedAs: undefined, ledgerIds: undefined, paidBack: undefined };
+    case 'saved':
+      return { ...state, savedAs: action.entryId, ledgerIds: action.ledgerIds };
+    case 'paidBack':
+      return { ...state, paidBack: { ...state.paidBack, [action.personId]: true } };
     case 'updatePerson':
       return { ...state, people: state.people.map((p) => (p.id === action.id ? { ...p, ...action.patch } : p)) };
     case 'removePerson': {
@@ -129,7 +142,7 @@ function reducer(state: SessionState, action: Action): SessionState {
       if (!state.bill) return state;
       return { ...state, shares: shareEverythingWithEveryone(state.bill.items, state.people) };
     case 'setPayer':
-      return { ...state, payerId: action.personId };
+      return { ...state, payerId: action.personId, payerUpi: undefined, paidBack: {} };
     case 'setPayerUpi':
       return { ...state, payerUpi: action.upi };
     case 'reset':

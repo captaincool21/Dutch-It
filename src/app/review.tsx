@@ -1,6 +1,5 @@
 import { Image } from 'expo-image';
 import { Redirect, router } from 'expo-router';
-import { useState } from 'react';
 import { View } from 'react-native';
 
 import {
@@ -23,7 +22,6 @@ import {
 } from '@/components/kit';
 import { useTheme } from '@/hooks/use-theme';
 import { MoneyInput } from '@/components/money-input';
-import { readWithAI } from '@/lib/scan';
 import { billTotal, chargesTotal, checkBill, formatMoney, itemsSubtotal } from '@/lib/split';
 import type { Category, ChargeScope, Diet } from '@/lib/types';
 import { useSession } from '@/state/session';
@@ -43,59 +41,22 @@ const SCOPES: { value: ChargeScope; label: string }[] = [
   { value: 'alcohol', label: 'Drinks only' },
 ];
 
-/** Says how the bill was read, and offers to read it again with AI. */
+/** Says how the bill was read. */
 function ReadSourceCard() {
-  const { state, dispatch } = useSession();
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const { state } = useSession();
   const theme = useTheme();
-  const { receipt, source, note } = state;
-  if (!receipt || source === 'sample') return null;
-
-  const readAgain = async () => {
-    setError(null);
-    setBusy(true);
-    try {
-      const bill = await readWithAI(receipt);
-      dispatch({ type: 'replaceBill', bill, source: 'ai' });
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const text =
-    source === 'device'
-      ? 'Read on your phone, free and offline. Check each line against the photo. If a lot is wrong, try AI.'
-      : source === 'ai'
-        ? 'Read with AI. Check each line against the photo.'
-        : "This bill couldn't be read automatically, so add the items by hand using the photo above.";
-
+  if (!state.receipt || state.source === 'sample') return null;
+  const manual = state.source === 'manual';
   return (
     <Card>
       <Row style={{ flexWrap: 'nowrap', alignItems: 'flex-start', gap: 10 }}>
-        <Icon
-          name={source === 'device' ? 'phone' : source === 'ai' ? 'sparkles' : 'pencil'}
-          size={20}
-          color={theme.accent}
-        />
+        <Icon name={manual ? 'pencil' : 'phone'} size={20} color={theme.accent} />
         <T variant="small" muted style={{ flexShrink: 1 }}>
-          {text}
+          {manual
+            ? (state.note ?? 'Add the items by hand using the photo above.')
+            : 'Read on this device. Check each line against the photo before splitting.'}
         </T>
       </Row>
-      {source === 'manual' && note ? <Banner tone="warn">{note}</Banner> : null}
-      {source !== 'ai' ? (
-        <Button
-          title={source === 'manual' ? 'Try reading with AI' : 'Read with AI instead'}
-          icon="sparkles"
-          kind="secondary"
-          small
-          onPress={readAgain}
-          loading={busy}
-        />
-      ) : null}
-      {error ? <Banner tone="warn">{error}</Banner> : null}
     </Card>
   );
 }

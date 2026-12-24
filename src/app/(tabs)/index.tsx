@@ -6,15 +6,20 @@ import { View } from 'react-native';
 import { Appear, Banner, Button, Card, Icon, Row, Screen, T, type IconName } from '@/components/kit';
 import { useTheme } from '@/hooks/use-theme';
 import { SAMPLE_BILL } from '@/lib/sample-bill';
-import { isOnDeviceReadingAvailable } from '@/lib/ocr';
-import { AiUnavailableError, pickReceipt, readOnDevice, readWithAI } from '@/lib/scan';
+import { myTotals } from '@/lib/ledger';
+import { pickReceipt, readBill } from '@/lib/scan';
+import { formatMoney } from '@/lib/split';
 import type { Bill } from '@/lib/types';
+import { useLedger } from '@/state/ledger';
 import { useSession } from '@/state/session';
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 export default function HomeScreen() {
   const { dispatch } = useSession();
+  const { ledger, problem } = useLedger();
+  const totals = myTotals(ledger);
+  const list = (m: Record<string, number>) => Object.entries(m).map(([c, v]) => formatMoney(v, c)).join(' + ');
   const theme = useTheme();
   const [busy, setBusy] = useState<'camera' | 'library' | null>(null);
   const [status, setStatus] = useState<string | null>(null);
@@ -27,36 +32,23 @@ export default function HomeScreen() {
       const image = await pickReceipt(source);
       if (!image) return;
 
-      // 1. Free and offline: read it on the phone.
-      setStatus('Reading the bill on your phone…');
+      setStatus('Reading the bill… this can take a few seconds.');
       let bill: Bill | null = null;
       try {
-        bill = await readOnDevice(image);
-      } catch {
-        bill = null;
+        bill = await readBill(image);
+      } catch (e) {
+        console.warn('Bill reading failed', e);
       }
       if (bill) {
-        dispatch({ type: 'start', bill, source: 'device', receipt: image });
-        router.push('/review');
-        return;
-      }
-
-      // 2. Phone reading isn't available here (web, Expo Go) or found nothing: try AI.
-      setStatus('Reading the bill with AI…');
-      try {
-        bill = await readWithAI(image);
-        dispatch({ type: 'start', bill, source: 'ai', receipt: image });
-      } catch (e) {
-        // 3. Neither worked: type the items in by hand, with the photo for reference.
-        const parts: string[] = [];
-        if (isOnDeviceReadingAvailable()) {
-          parts.push(
-            "Couldn't find the items in this photo. A flat, straight-on photo in good light works best, or add the items below.",
-          );
-        }
-        if (!(e instanceof AiUnavailableError) || parts.length === 0) parts.push(message(e));
-        const empty: Bill = { restaurant: '', currency: 'INR', items: [], charges: [] };
-        dispatch({ type: 'start', bill: empty, source: 'manual', receipt: image, note: parts.join(' ') });
+        dispatch({ type: 'start', bill, source: 'photo', receipt: image });
+      } else {
+        dispatch({
+          type: 'start',
+          bill: { restaurant: '', currency: 'INR', items: [], charges: [] },
+          source: 'manual',
+          receipt: image,
+          note: "Couldn't find the items in this photo. A flat, straight-on photo that fills the frame works best. You can also add the items below.",
+        });
       }
       router.push('/review');
     } catch (e) {
@@ -73,7 +65,7 @@ export default function HomeScreen() {
   };
 
   return (
-    <Screen topInset>
+    <Screen tab>
       <Row style={{ gap: 10, marginTop: 8 }}>
         <View
           style={{
@@ -120,6 +112,23 @@ export default function HomeScreen() {
       </View>
 
       {error ? <Banner tone="warn">{error}</Banner> : null}
+      {problem ? <Banner tone="warn">{problem}</Banner> : null}
+
+      <Row style={{ flexWrap: 'nowrap' }}>
+        <Card style={{ flex: 1, gap: 4 }}>
+          <T variant="label">You are owed</T>
+          <T variant="heading" style={{ color: theme.success }}>
+            {list(totals.owed) || 'Nothing'}
+          </T>
+        </Card>
+        <Card style={{ flex: 1, gap: 4 }}>
+          <T variant="label">You owe</T>
+          <T variant="heading" style={{ color: theme.danger }}>
+            {list(totals.owe) || 'Nothing'}
+          </T>
+        </Card>
+      </Row>
+      <Button title="Add an expense" icon="plus" kind="secondary" onPress={() => router.push('/expense/edit')} />
 
       <Card>
         <T variant="label">How it works</T>
@@ -167,8 +176,8 @@ export default function HomeScreen() {
 }
 
 const HOW: { icon: IconName; title: string; text: string }[] = [
-  { icon: 'camera', title: 'Scan the bill', text: 'Read on your phone, free and offline. Fix anything it got wrong.' },
+  { icon: 'camera', title: 'Scan the bill', text: 'Read on your phone, offline. Fix anything it got wrong.' },
   { icon: 'people', title: 'Add who was there', text: 'Mark anyone who skips alcohol or eats veg only.' },
   { icon: 'check', title: 'Pick what you had', text: 'Shared dishes are split between everyone who had them.' },
-  { icon: 'share', title: 'Settle on UPI', text: 'Everyone gets their exact share, with a one-tap UPI link to pay.' },
+  { icon: 'share', title: 'Settle up', text: 'Everyone gets their exact share. Pay by UPI, or save it to a group and settle later.' },
 ];
