@@ -1,10 +1,11 @@
 import { Redirect, router } from 'expo-router';
 import { useState } from 'react';
-import { Share, View } from 'react-native';
+import { View } from 'react-native';
 
 import {
   Appear,
   Avatar,
+  Banner,
   Button,
   Card,
   Chip,
@@ -17,18 +18,27 @@ import {
   Screen,
   SectionHeader,
   T,
+  Tag,
 } from '@/components/kit';
+import { InviteCard, RoomStatus } from '@/components/room-parts';
 import { useTheme } from '@/hooks/use-theme';
 import { ME } from '@/lib/ledger';
+import { cleanName, sameName, similarName } from '@/lib/names';
+import { freePlace } from '@/lib/room-client';
 import { useLedger } from '@/state/ledger';
 import { useSession } from '@/state/session';
 
 export default function PeopleScreen() {
   const { state, dispatch } = useSession();
+  const { room } = state;
   const { ledger } = useLedger();
   const theme = useTheme();
   const [name, setName] = useState('');
+  const [problem, setProblem] = useState<string | null>(null);
+  const [maybe, setMaybe] = useState<{ name: string; like: string } | null>(null);
+  const [freed, setFreed] = useState<string | null>(null);
   if (!state.bill) return <Redirect href="/" />;
+  if (room && !room.host) return <Redirect href="/assign" />;
 
   const groups = ledger.groups.filter((g) => !g.deletedAt);
   const pickGroup = (id: string) => {
@@ -44,16 +54,30 @@ export default function PeopleScreen() {
     });
   };
 
-  const add = () => {
-    if (!name.trim()) return;
-    dispatch({ type: 'addPerson', name });
+  // One person, one place: a second "Asha" has to be told apart from the first.
+  const add = (sure = false) => {
+    setProblem(null);
+    setMaybe(null);
+    const wanted = room ? cleanName(name) : name.trim();
+    if (!wanted) return setProblem(name.trim() ? 'Use a real name, so friends know who that is.' : null);
+    const same = sameName(state.people, wanted);
+    if (same) return setProblem(`${same.name} is already on the bill. If this is someone else, add an initial.`);
+    const like = sure ? undefined : similarName(state.people, wanted);
+    if (like) return setMaybe({ name: wanted, like: like.name });
+    dispatch({ type: 'addPerson', name: wanted });
     setName('');
   };
 
-  const shareCode = () =>
-    Share.share({
-      message: `Join the ${state.bill?.restaurant || 'dinner'} bill on Dutch It with code ${state.code}`,
-    });
+  const letRejoin = async (id: string, who: string) => {
+    if (!room) return;
+    setProblem(null);
+    try {
+      await freePlace(room.code, id);
+      setFreed(who);
+    } catch (e) {
+      setProblem(e instanceof Error ? e.message : String(e));
+    }
+  };
 
   return (
     <Screen
@@ -66,22 +90,10 @@ export default function PeopleScreen() {
           disabled={state.people.length === 0}
         />
       }>
-      <Card style={{ backgroundColor: theme.accentSoft, borderColor: theme.accentSoft }}>
-        <Row style={{ justifyContent: 'space-between', flexWrap: 'nowrap' }}>
-          <View style={{ gap: 2 }}>
-            <T variant="label">Share code</T>
-            <T variant="title" style={{ letterSpacing: 6, color: theme.accent }}>
-              {state.code}
-            </T>
-          </View>
-          <Button title="Share" icon="share" kind="secondary" small onPress={shareCode} />
-        </Row>
-        <T variant="small" muted>
-          Joining from friends&apos; phones comes with sync. For now, add everyone here and pass the phone around.
-        </T>
-      </Card>
+      <RoomStatus />
+      <InviteCard />
 
-      {groups.length ? (
+      {groups.length && !room ? (
         <>
           <SectionHeader title="Start from a group" subtitle="Brings in its members. Remove anyone who wasn't there." />
           <Row>
@@ -94,19 +106,40 @@ export default function PeopleScreen() {
 
       <SectionHeader
         title="Who was there?"
-        subtitle="Include yourself. “It's on us” means the group covers that person, say for a birthday."
+        subtitle="Include yourself, and anyone without a phone. “It's on us” means the group covers that person, say for a birthday."
       />
       <Row style={{ flexWrap: 'nowrap', alignItems: 'flex-end' }}>
         <Field
           placeholder="Name"
           value={name}
           onChangeText={setName}
-          onSubmitEditing={add}
+          onSubmitEditing={() => add()}
           returnKeyType="done"
           submitBehavior="submit"
         />
-        <Button title="Add" icon="plus" small onPress={add} disabled={!name.trim()} />
+        <Button title="Add" icon="plus" small onPress={() => add()} disabled={!name.trim()} />
       </Row>
+      {problem ? <Banner tone="warn">{problem}</Banner> : null}
+      {freed ? <Banner tone="ok">{freed} can now open the link again and take their place from another phone.</Banner> : null}
+      {maybe ? (
+        <Card>
+          <T>
+            Is {maybe.name} the same person as {maybe.like}?
+          </T>
+          <Row>
+            <Button
+              title="Same person"
+              kind="secondary"
+              small
+              onPress={() => {
+                setMaybe(null);
+                setName('');
+              }}
+            />
+            <Button title={`Add ${maybe.name}`} icon="plus" small onPress={() => add(true)} />
+          </Row>
+        </Card>
+      ) : null}
 
       {state.people.length > 0 ? (
         <Card style={{ paddingVertical: 4, gap: 0 }}>
@@ -119,12 +152,15 @@ export default function PeopleScreen() {
                   <T variant="heading" style={{ flex: 1 }} numberOfLines={1}>
                     {p.name}
                   </T>
-                  <IconButton
-                    icon="trash"
-                    label={`Remove ${p.name}`}
-                    tone="danger"
-                    onPress={() => dispatch({ type: 'removePerson', id: p.id })}
-                  />
+                  {p.id === room?.me ? <Tag label="You" /> : room?.joined.includes(p.id) ? <Tag label="Joined" icon="ok" tone="accent" /> : null}
+                  {p.id === room?.me ? null : (
+                    <IconButton
+                      icon="trash"
+                      label={`Remove ${p.name}`}
+                      tone="danger"
+                      onPress={() => dispatch({ type: 'removePerson', id: p.id })}
+                    />
+                  )}
                 </Row>
                 <Row style={{ paddingLeft: 48 }}>
                   <Chip
@@ -145,6 +181,9 @@ export default function PeopleScreen() {
                     selected={!!p.treated}
                     onPress={() => dispatch({ type: 'updatePerson', id: p.id, patch: { treated: !p.treated } })}
                   />
+                  {p.id !== room?.me && room?.joined.includes(p.id) ? (
+                    <Button title="Let them rejoin" icon="restart" kind="ghost" small onPress={() => letRejoin(p.id, p.name)} />
+                  ) : null}
                 </Row>
               </View>
             </Appear>

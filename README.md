@@ -33,6 +33,31 @@ crumpled, faded or handwritten bills. It has not been timed on a phone yet.
 To rebuild and score the reader: `bash scripts/reader/build.sh WORK_DIR`,
 `python scripts/reader/make_receipts.py OUT_DIR 90 SEED`, `node scripts/reader/score.cjs WORK_DIR/build OUT_DIR`.
 
+### Shared bills: joining by link or code
+
+The host taps "Get a link and code". Friends open the link (it works in a browser, no app needed), scan the QR code, or
+type the code on the home screen. Each then picks their own dishes, and everyone's screen updates every few seconds.
+
+Nobody joins twice:
+
+- One phone has one place. Opening the link again returns to the same place.
+- One place belongs to one phone. Someone else can't take a name that has joined.
+- No two people share a name. "ASHA" matches "Asha", and "Asha Sharma" is asked "Are you the Asha on this bill?"
+- New phone or cleared browser: the host taps "Let them rejoin". The host can also remove anyone.
+
+The server checks these rules, so they hold when people join at the same moment. It can't know that "Ash" and "Asha" are
+one person, or stop someone joining from a second phone under a different name: the host removes the extra one.
+
+On your computer this works straight away, but shared bills are lost when the dev server restarts. For real phones:
+
+1. Create a free Redis database at https://upstash.com.
+2. Add its REST address and token as `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN` in the project's environment
+   variables on https://expo.dev, for `preview` and `production`. Never commit them.
+3. Run `npm run deploy:server`, then make a new build of the app.
+
+Bills are deleted from the server two weeks after the last change. The photo is never uploaded. Anyone with the link can
+see the names on the bill and join it, so send it only to the people who were there.
+
 ### Card, wallet and net banking payments
 
 These open a Razorpay checkout page inside the app. They are **test mode only**: the server route refuses live keys,
@@ -75,6 +100,9 @@ If the card or wallet page fails to open in an installed build, deploy the serve
 | `src/lib/ledger.ts` | Groups, shared expenses, balances, fewest payments, repeats, export |
 | `src/lib/*.test.ts` | Tests: `npm test` |
 | `src/app/api/checkout+api.ts` | Server route: opens a Razorpay test payment page and checks its status |
+| `src/app/api/room+api.ts` | Server route for shared bills. Rules in `src/lib/rooms.ts`, storage in `src/lib/room-store.ts` |
+| `src/lib/bill-core.ts` | Every change that can be made to a bill, run by both the app and the server |
+| `src/constants/theme.ts` | All colours, light and dark |
 | `src/app/` | Screens. Tabs are in `(tabs)/` |
 | `src/state/session.tsx` | The current bill, people and who-had-what |
 | `src/state/ledger.tsx` | Saved friends, groups and expenses |
@@ -85,7 +113,9 @@ If the card or wallet page fails to open in an installed build, deploy the serve
 - Pick dishes per person; GST follows food, VAT follows drinks, service charge follows everything
 - Veg-only and no-alcohol preferences; "Split it all" for quick equal splits
 - "It's on us": the group covers someone's share (birthdays, farewells)
-- Pick who paid and their UPI ID: everyone gets a Pay button and a WhatsApp-ready reminder
+- Friends join by link, QR code or 6-letter code and pick their own dishes, without duplicates
+- Pick who paid and their UPI ID: paying them back is then the main button, with WhatsApp-ready reminders
+- Light and dark themes, or follow the phone (More tab)
 
 - Groups, friends and running balances; the fewest payments to settle a group
 - Split equally, by exact amounts, percent, shares or plus/minus; several people can pay
@@ -96,10 +126,11 @@ How it compares with other apps, and the roadmap: [docs/product-strategy.md](doc
 
 ## Not built yet
 
-These need accounts and a server, because everything is saved on one device only for now:
+Single bills can be shared, but groups and balances are saved on one device only for now:
 
-- Sync between phones, friends seeing the same group, joining with the share code
-- Notifications to other people, login, a shared web version
+- Friends seeing the same group and running balances
+- Links that open the installed app directly (they open the browser, which has an "Open in the app" button)
+- Notifications to other people, login
 - Importing bank transactions
 
 Receipt photos can be attached in the phone app but aren't part of the backup file.

@@ -1,6 +1,6 @@
 /**
- * Below are the colors that are used in the app. The colors are defined in the light and dark mode.
- * There are many other ways to style your app. For example, [Nativewind](https://www.nativewind.dev/), [Tamagui](https://tamagui.dev/), [unistyles](https://unistyl.es/), etc.
+ * Every colour in the app. A soft mint on light, deep forest green on dark.
+ * Text colours are kept at 4.5:1 contrast or better on the backgrounds they sit on.
  */
 
 import '@/global.css';
@@ -9,42 +9,42 @@ import { Platform } from 'react-native';
 
 export const Colors = {
   light: {
-    text: '#24211E',
-    background: '#F7F5F2',
-    backgroundElement: '#F0EDE8',
-    backgroundSelected: '#E4DFD8',
-    textSecondary: '#7A736C',
+    text: '#0B2B26',
+    background: '#F2F9F4',
+    backgroundElement: '#E4F1E8',
+    backgroundSelected: '#C9E0D1',
+    textSecondary: '#4F6B61',
     card: '#FFFFFF',
-    border: '#ECE7E0',
-    accent: '#B9653F',
-    accentSoft: '#F6ECE5',
+    border: '#D7E8DD',
+    accent: '#2C6B57',
+    accentSoft: '#DAF1DE',
     onAccent: '#FFFFFF',
-    success: '#3E7A5A',
-    successSoft: '#E9F2EC',
-    warn: '#8E6420',
-    warnSoft: '#F7F0E2',
-    danger: '#B4483F',
+    success: '#2B7048',
+    successSoft: '#DDF3E3',
+    warn: '#7C5A17',
+    warnSoft: '#FBF1D9',
+    danger: '#A9443E',
     veg: '#2E8540',
     nonveg: '#9B3A22',
   },
   dark: {
-    text: '#EDEAE6',
-    background: '#121212',
-    backgroundElement: '#1E1E1E',
-    backgroundSelected: '#2B2B2B',
-    textSecondary: '#A39D96',
-    card: '#1A1A1A',
-    border: '#292929',
-    accent: '#D9906C',
-    accentSoft: '#2B211C',
-    onAccent: '#1A1310',
-    success: '#7DBF98',
-    successSoft: '#18241D',
-    warn: '#D9B06A',
-    warnSoft: '#262014',
-    danger: '#E08B83',
-    veg: '#6CC07E',
-    nonveg: '#E08A6A',
+    text: '#E4F3E8',
+    background: '#051F20',
+    backgroundElement: '#113230',
+    backgroundSelected: '#235347',
+    textSecondary: '#9DBCAB',
+    card: '#0B2B26',
+    border: '#1B423A',
+    accent: '#9BD0AC',
+    accentSoft: '#163832',
+    onAccent: '#051F20',
+    success: '#8FD6A6',
+    successSoft: '#12382C',
+    warn: '#E6C583',
+    warnSoft: '#2E2C18',
+    danger: '#F2A59D',
+    veg: '#7ACB8B',
+    nonveg: '#EFA083',
   },
 } as const;
 

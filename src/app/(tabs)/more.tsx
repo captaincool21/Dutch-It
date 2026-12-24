@@ -1,10 +1,11 @@
 import { router } from 'expo-router';
 import { useState } from 'react';
 
-import { Banner, Button, Card, Field, IconBadge, ListRow, Screen, SectionHeader, T } from '@/components/kit';
+import { Banner, Button, Card, Field, IconBadge, ListRow, Screen, SectionHeader, Segmented, T } from '@/components/kit';
 import { shareFile } from '@/lib/files';
 import { parseBackup, toCsv, today, type Ledger } from '@/lib/ledger';
 import { isValidUpiId } from '@/lib/upi';
+import { setLook, useLook } from '@/state/appearance';
 import { useLedger } from '@/state/ledger';
 
 export default function MoreScreen() {
@@ -13,6 +14,7 @@ export default function MoreScreen() {
   const [restoring, setRestoring] = useState(false);
   const [text, setText] = useState('');
   const [found, setFound] = useState<Ledger | null>(null);
+  const look = useLook();
   const upi = ledger.me.upi ?? '';
 
   const share = async (name: string, content: string, type: string) => {
@@ -49,6 +51,18 @@ export default function MoreScreen() {
           onChangeText={(t) => updateMe({ upi: t })}
         />
         {upi && !isValidUpiId(upi) ? <T variant="small" muted>That doesn&apos;t look like a UPI ID yet.</T> : null}
+      </Card>
+      <Card>
+        <T variant="heading">Appearance</T>
+        <Segmented
+          options={[
+            { value: 'system', label: 'Auto', icon: 'phone' },
+            { value: 'light', label: 'Light', icon: 'sun' },
+            { value: 'dark', label: 'Dark', icon: 'moon' },
+          ]}
+          value={look}
+          onChange={setLook}
+        />
       </Card>
       <Card style={{ paddingVertical: 4, gap: 0 }}>
         <ListRow leading={<IconBadge name="chart" />} title="Spending" subtitle="Your share by category and month" onPress={() => router.push('/insights')} />

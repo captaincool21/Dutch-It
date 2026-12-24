@@ -1,7 +1,7 @@
 import { describe, expect, it } from '@jest/globals';
 import { SAMPLE_BILL } from './sample-bill';
 import { allocate, checkBill, computeSplit, shareEverythingWithEveryone, shareWithEveryone } from './split';
-import type { Person, Shares } from './types';
+import type { Bill, Person, Shares } from './types';
 
 const sum = (o: Record<string, number>) => Object.values(o).reduce((a, b) => a + b, 0);
 
@@ -147,4 +147,15 @@ describe('shareEverythingWithEveryone', () => {
     expect(s.i5).toEqual({ b: 1 });
     expect(s.i1).toEqual({ a: 1, b: 1 });
   });
+});
+
+it('leaves the taxes on unclaimed dishes unclaimed too', () => {
+  const people = [{ id: 'a', name: 'A', noAlcohol: false, vegOnly: false }];
+  const item = (id: string) => ({ id, name: id, quantity: 1, amount: 10000, category: 'food' as const, diet: 'veg' as const });
+  const bill: Bill = {
+    restaurant: '', currency: 'INR', items: [item('x'), item('y')],
+    charges: [{ id: 'c', label: 'GST', kind: 'tax', amount: 1000, appliesTo: 'all' }],
+  };
+  expect(computeSplit(bill, people, { x: { a: 1 } }).people[0].total).toBe(10500);
+  expect(computeSplit(bill, people, { x: { a: 1 }, y: { a: 1 } }).allocatedTotal).toBe(21000);
 });

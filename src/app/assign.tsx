@@ -1,26 +1,28 @@
 import { Redirect, router } from 'expo-router';
 import { useState } from 'react';
-import { Pressable, ScrollView, View } from 'react-native';
+import { Pressable, View } from 'react-native';
 
 import Animated, { ZoomIn, ZoomOut } from 'react-native-reanimated';
 
 import {
   Appear,
-  Avatar,
   AvatarStack,
   Banner,
   Button,
   Card,
+  Chip,
   DietMark,
   Divider,
   Icon,
   Money,
+  PeopleStrip,
   PressableScale,
   Row,
   Screen,
   T,
   Tag,
 } from '@/components/kit';
+import { RoomStatus } from '@/components/room-parts';
 import { useTheme } from '@/hooks/use-theme';
 import { computeSplit, excludedByPrefs, formatMoney } from '@/lib/split';
 import { useSession } from '@/state/session';
@@ -28,11 +30,14 @@ import { useSession } from '@/state/session';
 export default function AssignScreen() {
   const { state, dispatch } = useSession();
   const theme = useTheme();
-  const [selectedId, setSelectedId] = useState<string | null>(state.people[0]?.id ?? null);
-  const { bill, people, shares } = state;
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const { bill, people, shares, room } = state;
+  // Someone who joined picks for themselves only. The host can also pick for people without a phone.
+  const guest = !!room && !room.host;
   if (!bill || people.length === 0) return <Redirect href="/" />;
 
-  const selected = people.find((p) => p.id === selectedId) ?? people[0];
+  const selected = people.find((p) => p.id === (guest ? room.me : (selectedId ?? room?.me))) ?? people[0];
+  const you = selected.name === 'You' || selected.id === room?.me;
   const result = computeSplit(bill, people, shares);
   const totalOf = (id: string) => result.people.find((r) => r.personId === id)?.total ?? 0;
   const unassigned = result.unassignedItemIds.length;
@@ -52,41 +57,34 @@ export default function AssignScreen() {
             title="See who pays what"
             icon="arrow"
             onPress={() => router.push('/summary')}
-            disabled={unassigned > 0}
+            disabled={unassigned > 0 && !room}
           />
         </View>
       }>
-      <T variant="label">Who is picking?</T>
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        contentContainerStyle={{ gap: 14, paddingVertical: 2 }}>
-        {people.map((p, index) => {
-          const on = p.id === selected.id;
-          return (
-            <PressableScale
-              key={p.id}
-              scaleTo={0.92}
-              accessibilityRole="tab"
-              accessibilityState={{ selected: on }}
-              onPress={() => setSelectedId(p.id)}
-              style={{ alignItems: 'center', gap: 4, width: 76, opacity: on ? 1 : 0.7 }}>
-              <Avatar name={p.name} index={index} size={48} ring={on} />
-              <T variant="small" numberOfLines={1} style={{ fontWeight: on ? '700' : '500' }}>
-                {p.name}
-              </T>
-              <Money value={totalOf(p.id)} currency={bill.currency} variant="small" muted style={{ fontSize: 11 }} />
-            </PressableScale>
-          );
-        })}
-      </ScrollView>
+      <RoomStatus />
+      {guest ? (
+        <T variant="small" muted>
+          {bill.restaurant.trim() || 'Shared bill'} · {people.length} people · updates by itself
+        </T>
+      ) : (
+        <>
+          <T variant="label">Who is picking?</T>
+          <PeopleStrip
+            people={people}
+            selectedId={selected.id}
+            role="tab"
+            onPick={setSelectedId}
+            caption={(id) => <Money value={totalOf(id)} currency={bill.currency} variant="small" muted style={{ fontSize: 11 }} />}
+          />
+        </>
+      )}
 
       <Card style={{ backgroundColor: theme.accentSoft, borderColor: theme.accentSoft }}>
         <Row style={{ justifyContent: 'space-between', flexWrap: 'nowrap' }}>
           <View style={{ flexShrink: 1 }}>
-            <T style={{ fontWeight: '700' }}>{selected.name === 'You' ? 'Your' : `${selected.name}'s`} share so far</T>
+            <T style={{ fontWeight: '700' }}>{you ? 'Your' : `${selected.name}'s`} share so far</T>
             <T variant="small" muted>
-              Tap everything {selected.name === 'You' ? 'you' : selected.name} had, even if shared.
+              Tap everything {you ? 'you' : selected.name} had, even if shared.
             </T>
           </View>
           <Money
@@ -96,20 +94,38 @@ export default function AssignScreen() {
             style={{ color: theme.accent }}
           />
         </Row>
+        {guest ? (
+          <Row>
+            <Chip
+              label="No alcohol"
+              leading={<Icon name="drink" size={14} color={selected.noAlcohol ? theme.accent : theme.textSecondary} />}
+              selected={selected.noAlcohol}
+              onPress={() => dispatch({ type: 'updatePerson', id: selected.id, patch: { noAlcohol: !selected.noAlcohol } })}
+            />
+            <Chip
+              label="Veg only"
+              leading={<DietMark diet="veg" size={12} />}
+              selected={selected.vegOnly}
+              onPress={() => dispatch({ type: 'updatePerson', id: selected.id, patch: { vegOnly: !selected.vegOnly } })}
+            />
+          </Row>
+        ) : null}
       </Card>
 
-      <Row style={{ justifyContent: 'space-between', flexWrap: 'nowrap' }}>
-        <T variant="small" muted style={{ flexShrink: 1 }}>
-          Everyone shared everything?
-        </T>
-        <Button
-          title="Split it all"
-          icon="everyone"
-          kind="secondary"
-          small
-          onPress={() => dispatch({ type: 'shareEverything' })}
-        />
-      </Row>
+      {guest ? null : (
+        <Row style={{ justifyContent: 'space-between', flexWrap: 'nowrap' }}>
+          <T variant="small" muted style={{ flexShrink: 1 }}>
+            Everyone shared everything?
+          </T>
+          <Button
+            title="Split it all"
+            icon="everyone"
+            kind="secondary"
+            small
+            onPress={() => dispatch({ type: 'shareEverything' })}
+          />
+        </Row>
+      )}
 
       <Card style={{ paddingVertical: 4, gap: 0 }}>
         {bill.items.map((item, i) => {
@@ -154,7 +170,7 @@ export default function AssignScreen() {
                     </Row>
                     <Row style={{ gap: 6 }}>
                       {item.category === 'alcohol' ? <Tag label="Alcohol" icon="drink" /> : null}
-                      {excluded ? <Tag label={`Skipped for ${selected.name}`} tone="accent" /> : null}
+                      {excluded ? <Tag label={`Skipped for ${you ? 'you' : selected.name}`} tone="accent" /> : null}
                       {sharers.length === 0 ? (
                         <T variant="small" muted>
                           Nobody yet
@@ -170,15 +186,17 @@ export default function AssignScreen() {
                   </View>
                   <T style={{ fontWeight: '700' }}>{money(item.amount)}</T>
                 </Row>
-                <Pressable
-                  onPress={() => dispatch({ type: 'shareWithEveryone', itemId: item.id })}
-                  hitSlop={6}
-                  accessibilityRole="button"
-                  style={{ alignSelf: 'flex-start', marginLeft: 36 }}>
-                  <T variant="small" style={{ color: theme.accent, fontWeight: '700' }}>
-                    Split with everyone
-                  </T>
-                </Pressable>
+                {guest ? null : (
+                  <Pressable
+                    onPress={() => dispatch({ type: 'shareWithEveryone', itemId: item.id })}
+                    hitSlop={6}
+                    accessibilityRole="button"
+                    style={{ alignSelf: 'flex-start', marginLeft: 36 }}>
+                    <T variant="small" style={{ color: theme.accent, fontWeight: '700' }}>
+                      Split with everyone
+                    </T>
+                  </Pressable>
+                )}
               </PressableScale>
             </Appear>
           );
@@ -190,9 +208,11 @@ export default function AssignScreen() {
           {w}
         </Banner>
       ))}
-      <Banner tone="info">
-        &quot;Split with everyone&quot; leaves out people marked no alcohol or veg only for those items.
-      </Banner>
+      {guest ? null : (
+        <Banner tone="info">
+          &quot;Split with everyone&quot; leaves out people marked no alcohol or veg only for those items.
+        </Banner>
+      )}
     </Screen>
   );
 }

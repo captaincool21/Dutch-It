@@ -1,17 +1,18 @@
-import { router } from 'expo-router';
-import { useState } from 'react';
+import { router, useFocusEffect } from 'expo-router';
+import { useCallback, useState } from 'react';
 
 import { View } from 'react-native';
 
-import { Appear, Banner, Button, Card, Icon, Row, Screen, T, type IconName } from '@/components/kit';
+import { Appear, Banner, Button, Card, Field, Icon, IconBadge, ListRow, Row, Screen, SectionHeader, T, type IconName } from '@/components/kit';
 import { useTheme } from '@/hooks/use-theme';
 import { SAMPLE_BILL } from '@/lib/sample-bill';
 import { myTotals } from '@/lib/ledger';
 import { pickReceipt, readBill } from '@/lib/scan';
+import { readCode } from '@/lib/rooms';
 import { formatMoney } from '@/lib/split';
 import type { Bill } from '@/lib/types';
 import { useLedger } from '@/state/ledger';
-import { useSession } from '@/state/session';
+import { openBills, useSession, type OpenBill } from '@/state/session';
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
@@ -24,6 +25,19 @@ export default function HomeScreen() {
   const [busy, setBusy] = useState<'camera' | 'library' | null>(null);
   const [status, setStatus] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+
+  const [codeText, setCodeText] = useState('');
+  const [codeError, setCodeError] = useState(false);
+  const [bills, setBills] = useState<OpenBill[]>([]);
+  useFocusEffect(useCallback(() => setBills(openBills()), []));
+
+  const join = () => {
+    const code = readCode(codeText);
+    setCodeError(!code);
+    if (!code) return;
+    setCodeText('');
+    router.push({ pathname: '/join/[code]', params: { code } });
+  };
 
   const scan = async (source: 'camera' | 'library') => {
     setError(null);
@@ -114,6 +128,49 @@ export default function HomeScreen() {
       {error ? <Banner tone="warn">{error}</Banner> : null}
       {problem ? <Banner tone="warn">{problem}</Banner> : null}
 
+      <Card>
+        <T variant="heading">Join a friend&apos;s bill</T>
+        <Row style={{ flexWrap: 'nowrap' }}>
+          <Field
+            placeholder="Code or link"
+            accessibilityLabel="Code or link"
+            autoCapitalize="characters"
+            autoCorrect={false}
+            autoComplete="off"
+            value={codeText}
+            onChangeText={(t) => {
+              setCodeText(t);
+              setCodeError(false);
+            }}
+            onSubmitEditing={join}
+            returnKeyType="go"
+          />
+          <Button title="Join" icon="arrow" small onPress={join} disabled={!codeText.trim()} />
+        </Row>
+        {codeError ? (
+          <T variant="small" style={{ color: theme.danger }}>
+            A code has 6 letters and numbers. It never has the letters I or O, or the numbers 0 or 1.
+          </T>
+        ) : null}
+      </Card>
+
+      {bills.length ? (
+        <>
+          <SectionHeader title="Shared bills" />
+          <Card style={{ paddingVertical: 4, gap: 0 }}>
+            {bills.slice(0, 4).map((b) => (
+              <ListRow
+                key={b.code}
+                leading={<IconBadge name="receipt" />}
+                title={b.restaurant.trim() || 'Restaurant bill'}
+                subtitle={`Code ${b.code}`}
+                onPress={() => router.push({ pathname: '/join/[code]', params: { code: b.code } })}
+              />
+            ))}
+          </Card>
+        </>
+      ) : null}
+
       <Row style={{ flexWrap: 'nowrap' }}>
         <Card style={{ flex: 1, gap: 4 }}>
           <T variant="label">You are owed</T>
@@ -177,7 +234,7 @@ export default function HomeScreen() {
 
 const HOW: { icon: IconName; title: string; text: string }[] = [
   { icon: 'camera', title: 'Scan the bill', text: 'Read on your phone, offline. Fix anything it got wrong.' },
-  { icon: 'people', title: 'Add who was there', text: 'Mark anyone who skips alcohol or eats veg only.' },
+  { icon: 'link', title: 'Send the link', text: 'Friends join by link or code, with or without the app. Or add everyone yourself.' },
   { icon: 'check', title: 'Pick what you had', text: 'Shared dishes are split between everyone who had them.' },
   { icon: 'share', title: 'Settle up', text: 'Everyone gets their exact share. Pay by UPI, or save it to a group and settle later.' },
 ];

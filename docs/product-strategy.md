@@ -41,12 +41,13 @@ Checked in December 2026 against each company's own site, help pages or store li
 | Split a scanned bill by item | Yes |
 | Other currencies | Yes, but you type the exchange rate |
 | Receipt photos | Yes in the phone app; not in the backup |
-| Sync, login, friends seeing the same group | **No: needs a server** |
+| Friends joining one bill by link or code | Yes, once the server is set up |
+| Sync, login, friends seeing the same group | **No** |
 | Notifications and reminders sent by the app | **No: needs a server.** You can send a reminder on WhatsApp |
 | Automatic exchange rates | **No** |
 | Importing bank transactions | **No** |
 
-Sync is the biggest gap. Until it exists, one person keeps the group's record on their phone.
+Group sync is the biggest gap. Until it exists, one person keeps the group's record on their phone.
 
 ## Paying inside the app
 
@@ -81,7 +82,7 @@ UPI avoids all of this, so it should stay the main way to pay.
 ### Next
 
 - **Test the reader on real bills.** It has been measured on computer-made bills and one real photo. Collect 50 or more real ones, including faded and crumpled ones, and time it on a cheap Android phone.
-- **Sync and join by code.** Needs a server: everyone picks their own dishes on their own phone and sees the same group.
+- **Group sync.** Friends can already share one bill. Next, let them see the same group and balances.
 - **Round to ₹1 or ₹10** for people who don't want paise.
 - **Tip**, as a percentage or a fixed amount.
 - **UPI QR** on screen for paying from another phone.

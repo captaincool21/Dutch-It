@@ -1,13 +1,15 @@
 import * as Linking from 'expo-linking';
 import { Redirect, router, useLocalSearchParams } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
-import { useState } from 'react';
-import { Platform, Share, View } from 'react-native';
+import { useCallback, useState } from 'react';
+import { Platform, View } from 'react-native';
 
-import { Banner, Button, Card, Field, IconBadge, ListRow, Row, Screen, SectionHeader, T, type IconName } from '@/components/kit';
+import { UpiField } from '@/components/room-parts';
+import { Banner, Button, Card, IconBadge, ListRow, Row, Screen, SectionHeader, T, type IconName } from '@/components/kit';
 import { MoneyInput } from '@/components/money-input';
 import { checkoutStatus, isPayLink, startCheckout, type Checkout, type CheckoutMethod } from '@/lib/checkout';
 import { groupDebts, ME, pairDebts, today } from '@/lib/ledger';
+import { shareText } from '@/lib/share';
 import { computeSplit, formatMoney } from '@/lib/split';
 import { isValidUpiId, reminderMessage } from '@/lib/upi';
 import { UPI_APPS, upiLinkFor, type UpiApp } from '@/lib/upi-apps';
@@ -29,35 +31,43 @@ export default function SettleScreen() {
   const params = useLocalSearchParams<{ from?: string; to?: string; currency?: string; groupId?: string; person?: string }>();
   const { ledger, ready, name, updateFriend, saveEntry } = useLedger();
   const { state, dispatch } = useSession();
+  const setPayerUpi = useCallback((upi: string) => dispatch({ type: 'setPayerUpi', upi }), [dispatch]);
 
   if (params.person) {
     const personId = params.person;
     const payer = state.people.find((p) => p.id === state.payerId);
     const person = state.people.find((p) => p.id === params.person);
     if (!state.bill || !payer || !person) return <Redirect href="/" />;
+    const { room } = state;
+    const canEdit = !room || room.host;
+    // People who joined can settle their own share, and the payer can mark what they received.
+    if (!canEdit && room.me !== personId && room.me !== payer.id) return <Redirect href="/summary" />;
     const share = computeSplit(state.bill, state.people, state.shares).people.find((r) => r.personId === person.id)?.total ?? 0;
+    const paid = state.paidBack[personId] ?? 0;
+    if (paid > 0 && paid >= share) {
+      return (
+        <Screen>
+          <Banner tone="ok">{`${room?.me === personId ? 'You have' : `${person.name} has`} already paid ${formatMoney(paid, state.bill.currency)}. Nothing more to pay.`}</Banner>
+          <Button title="Back to the split" onPress={() => router.back()} />
+          <Button title="That's wrong: mark as not paid" kind="secondary" onPress={() => dispatch({ type: 'setPaidBack', personId, amount: 0 })} />
+        </Screen>
+      );
+    }
     return (
       <Settle
-        fromName={person.name}
-        toName={payer.name}
-        owed={share}
+        fromName={room?.me === personId ? 'You' : person.name}
+        toName={room?.me === payer.id ? 'You' : payer.name}
+        owed={share - paid}
         currency={state.bill.currency}
         note={state.bill.restaurant.trim() || 'Dutch It bill'}
         upi={state.payerUpi ?? ''}
-        setUpi={(upi) => dispatch({ type: 'setPayerUpi', upi })}
-        canPay
+        setUpi={canEdit || room.me === payer.id ? setPayerUpi : undefined}
+        canPay={room?.me !== payer.id}
         fixedAmount
         record={(amount, method) => {
-          const from = state.ledgerIds?.[personId];
-          const to = state.ledgerIds?.[payer.id];
-          if (state.savedAs && from && to) {
-            // The bill is already in the running balances, so the payment goes there too.
-            saveEntry({
-              kind: 'payment', groupId: state.groupId, description: `Paid back for ${state.bill?.restaurant.trim() || 'the bill'}`,
-              category: 'Other', amount, currency: state.bill?.currency ?? 'INR', date: today(), paid: { [from]: amount }, owed: { [to]: amount }, method,
-            });
-          }
-          dispatch({ type: 'paidBack', personId });
+          // If the bill is saved in the balances, RecordPayments copies this there.
+          dispatch({ type: 'method', personId, method });
+          dispatch({ type: 'setPaidBack', personId, amount: paid + amount });
           router.back();
         }}
       />
@@ -110,11 +120,12 @@ function Settle({
   record: (amount: number, method: string) => void;
 }) {
   const [amount, setAmount] = useState<number | undefined>(owed || undefined);
-  const [opened, setOpened] = useState<string | null>(null);
+  // The amount is kept with it: the share can change while someone is in their UPI app.
+  const [opened, setOpened] = useState<{ title: string; amount: number } | null>(null);
   const [checkout, setCheckout] = useState<Checkout | null>(null);
   const [busy, setBusy] = useState<CheckoutMethod | 'check' | null>(null);
   const [message, setMessage] = useState<{ tone: 'ok' | 'warn' | 'info'; text: string } | null>(null);
-  const value = amount ?? 0;
+  const value = fixedAmount ? owed : (amount ?? 0);
   const rupees = currency === 'INR';
   const upiOk = isValidUpiId(upi);
   const onPhone = Platform.OS !== 'web';
@@ -124,7 +135,7 @@ function Settle({
     setMessage(null);
     try {
       await Linking.openURL(upiLinkFor(app, { upiId: upi, payeeName: toName, amount: value, note }));
-      setOpened(title);
+      setOpened({ title, amount: value });
     } catch {
       setMessage({ tone: 'warn', text: app === 'any' ? `No UPI app opened. Pay ${upi.trim()} by hand instead.` : `${title} isn't installed. Try "Any UPI app".` });
     }
@@ -135,7 +146,7 @@ function Settle({
     setMessage(null);
     try {
       await WebBrowser.openBrowserAsync(payLink.trim());
-      setOpened('Payment page');
+      setOpened({ title: 'Payment page', amount: value });
     } catch (e) {
       fail(e);
     }
@@ -178,18 +189,20 @@ function Settle({
     }
   };
 
-  const finish = (method: string) => {
+  const finish = (method: string, sum = value) => {
     try {
-      record(value, method);
+      record(sum, method);
     } catch (e) {
       fail(e);
     }
   };
 
   const remind = () =>
-    Share.share({
-      message: reminderMessage({ to: fromName, amount: formatMoney(value, currency), place: note, payerName: toName === 'You' ? 'me' : toName, upiId: upiOk ? upi.trim() : undefined }),
-    }).catch(() => setMessage({ tone: 'warn', text: "Sharing isn't available here." }));
+    shareText(
+      reminderMessage({ to: fromName, amount: formatMoney(value, currency), place: note, payerName: toName === 'You' ? 'me' : toName, upiId: upiOk ? upi.trim() : undefined }),
+    )
+      .then((how) => how === 'copied' && setMessage({ tone: 'ok', text: 'Copied. Paste it in your chat.' }))
+      .catch(fail);
 
   return (
     <Screen>
@@ -205,14 +218,14 @@ function Settle({
         <Card>
           <T variant="heading">Did the payment go through?</T>
           <T variant="small" muted>
-            {opened} doesn&apos;t tell Dutch It whether it worked, so check there first.
+            {opened.title} doesn&apos;t tell Dutch It whether it worked, so check there first that {formatMoney(opened.amount, currency)} went out.
           </T>
           <Row style={{ flexWrap: 'nowrap' }}>
             <View style={{ flex: 1 }}>
               <Button title="Not yet" kind="secondary" small onPress={() => setOpened(null)} />
             </View>
             <View style={{ flex: 1 }}>
-              <Button title="Yes, it's paid" icon="check" small onPress={() => finish(opened)} />
+              <Button title="Yes, it's paid" icon="check" small onPress={() => finish(opened.title, opened.amount)} />
             </View>
           </Row>
         </Card>
@@ -224,7 +237,7 @@ function Settle({
           <SectionHeader title="Pay by UPI" subtitle="Opens the app with the name and amount filled in. The money goes straight to them, with no fee from us." />
           <Card style={{ gap: 4 }}>
             {setUpi ? (
-              <Field label={`${toName}'s UPI ID`} placeholder="name@okaxis" autoCapitalize="none" autoCorrect={false} keyboardType="email-address" value={upi} onChangeText={setUpi} />
+              <UpiField label={`${toName}'s UPI ID`} value={upi} onChange={setUpi} />
             ) : null}
             {upiOk && onPhone
               ? UPI_APPS.map((a) => (
@@ -232,7 +245,8 @@ function Settle({
                 ))
               : null}
             {upiOk && !onPhone ? <T variant="small" muted>On a phone, Google Pay, PhonePe and Paytm open from here.</T> : null}
-            {!upiOk ? <T variant="small" muted>{upi ? "That doesn't look like a UPI ID yet." : 'Add their UPI ID to pay this way.'}</T> : null}
+            {upiOk && !setUpi ? <T variant="small" muted>To {upi.trim()}</T> : null}
+            {!upi ? <T variant="small" muted>{setUpi ? 'Add their UPI ID to pay this way.' : `Ask ${toName} to add their UPI ID on their phone. It shows up here by itself.`}</T> : null}
           </Card>
 
           <SectionHeader title="Card, wallet or net banking" />

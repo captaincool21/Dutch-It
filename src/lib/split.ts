@@ -136,6 +136,11 @@ export function computeSplit(bill: Bill, people: Person[], shares: Shares): Spli
   const base: Record<string, Record<ChargeScope, number>> = {};
   for (const p of people) base[p.id] = { all: 0, food: 0, alcohol: 0 };
 
+  // The same for dishes nobody has claimed yet. They hold back their part of the
+  // taxes, so whoever picks first doesn't appear to owe all of them.
+  const unclaimed: Record<ChargeScope, number> = { all: 0, food: 0, alcohol: 0 };
+  const NOBODY = '';
+
   const unassignedItemIds: string[] = [];
 
   for (const item of bill.items) {
@@ -146,6 +151,9 @@ export function computeSplit(bill: Bill, people: Person[], shares: Shares): Spli
     }
     if (Object.keys(weights).length === 0) {
       unassignedItemIds.push(item.id);
+      for (const scope of ['all', 'food', 'alcohol'] as ChargeScope[]) {
+        if (inScope(item, scope)) unclaimed[scope] += item.amount;
+      }
       continue;
     }
     for (const pid of Object.keys(weights)) {
@@ -170,24 +178,24 @@ export function computeSplit(bill: Bill, people: Person[], shares: Shares): Spli
     if (people.every((p) => base[p.id].all === 0)) return;
     const weights: Record<string, number> = {};
     for (const p of people) weights[p.id] = base[p.id][charge.appliesTo];
+    weights[NOBODY] = unclaimed[charge.appliesTo];
     if (Object.values(weights).every((w) => w === 0)) {
       // Nobody had items this charge applies to (e.g. a misclassified item):
       // fall back to everything each person ordered.
       for (const p of people) weights[p.id] = base[p.id].all;
+      weights[NOBODY] = unclaimed.all;
       if (charge.amount !== 0 && charge.appliesTo !== 'all' && unassignedItemIds.length === 0) {
         warnings.push(`"${charge.label}" applies to ${charge.appliesTo} items, but none are assigned, so it was split across everything.`);
       }
     }
     const parts = allocate(charge.amount, weights);
     for (const [pid, amt] of Object.entries(parts)) {
-      if (amt === 0) continue;
+      if (amt === 0 || pid === NOBODY) continue;
       results[pid].charges.push({ label: charge.label, amount: amt });
       results[pid].chargesTotal += amt;
     }
   };
 
-  // Charges only make sense to split once every item is claimed; until then
-  // we still show running totals, but based on what has been claimed so far.
   for (const charge of bill.charges) allocateCharge(charge);
 
   if (bill.printedTotal !== undefined && unassignedItemIds.length === 0) {

@@ -67,6 +67,9 @@ const ICONS = {
   bank: { ios: 'building.columns', android: 'account_balance', web: 'account_balance' },
   cash: { ios: 'banknote', android: 'payments', web: 'payments' },
   chevronRight: { ios: 'chevron.right', android: 'chevron_right', web: 'chevron_right' },
+  link: { ios: 'link', android: 'link', web: 'link' },
+  sun: { ios: 'sun.max', android: 'light_mode', web: 'light_mode' },
+  moon: { ios: 'moon', android: 'dark_mode', web: 'dark_mode' },
   everyone: { ios: 'person.3', android: 'groups', web: 'groups' },
 } as const;
 
@@ -340,7 +343,7 @@ export function Button({
 }: {
   title: string;
   onPress: () => void;
-  kind?: 'primary' | 'secondary' | 'ghost' | 'inverse' | 'glass';
+  kind?: 'primary' | 'secondary' | 'ghost';
   icon?: IconName;
   disabled?: boolean;
   loading?: boolean;
@@ -351,10 +354,7 @@ export function Button({
     primary: { bg: theme.accent, fg: theme.onAccent, border: theme.accent },
     secondary: { bg: theme.card, fg: theme.text, border: theme.border },
     ghost: { bg: 'transparent', fg: theme.accent, border: 'transparent' },
-    inverse: { bg: '#FFFFFF', fg: theme.accent, border: '#FFFFFF' },
-    // For buttons on an accent-coloured background.
-    glass: { bg: 'rgba(255,255,255,0.16)', fg: '#FFFFFF', border: 'rgba(255,255,255,0.4)' },
-  }[kind];
+      }[kind];
   return (
     <PressableScale
       accessibilityRole="button"
@@ -574,8 +574,9 @@ export function IconBadge({ name }: { name: IconName }) {
 
 /* ----------------------------------------------------------------- badges */
 
-// Muted, distinct tones that read well with white initials in light and dark mode.
-const AVATAR_COLORS = ['#B9653F', '#5B7FA6', '#5A8A6E', '#8A73A8', '#A85A6A', '#A0884A', '#4F8A8A', '#7D7F8E'];
+// Pastels, easy to tell apart, with dark initials in both light and dark mode.
+const AVATAR_COLORS = ['#B5DFC1', '#F5CDB8', '#C3D5F2', '#DFCBEE', '#F4DE9B', '#AFDEDD', '#F2C1D0', '#D3DDB0'];
+const AVATAR_TEXT = '#0B2B26';
 
 export function avatarColor(index: number) {
   return AVATAR_COLORS[((index % AVATAR_COLORS.length) + AVATAR_COLORS.length) % AVATAR_COLORS.length];
@@ -611,7 +612,7 @@ export function Avatar({
         borderWidth: ring ? 3 : 2,
         borderColor: ring ? theme.accent : theme.card,
       }}>
-      <Text style={{ color: '#fff', fontWeight: '700', fontSize: size * 0.38 }}>{initials(name)}</Text>
+      <Text style={{ color: AVATAR_TEXT, fontWeight: '700', fontSize: size * 0.38 }}>{initials(name)}</Text>
     </View>
   );
 }
@@ -626,6 +627,49 @@ export function AvatarStack({ people, size = 22 }: { people: { name: string; ind
         </View>
       ))}
     </View>
+  );
+}
+
+/** Everyone on the bill in a row, to pick one from. */
+export function PeopleStrip({
+  people,
+  selectedId,
+  onPick,
+  caption,
+  colorOf,
+  role = 'radio',
+}: {
+  people: { id: string; name: string }[];
+  selectedId?: string;
+  onPick: (id: string) => void;
+  /** Something small under each name, e.g. an amount. */
+  caption?: (id: string) => ReactNode;
+  /** Keeps each person's colour when only some people are shown. */
+  colorOf?: (id: string) => number;
+  role?: 'radio' | 'tab' | 'button';
+}) {
+  return (
+    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 14, paddingVertical: 2 }}>
+      {people.map((p, index) => {
+        const on = p.id === selectedId;
+        return (
+          <PressableScale
+            key={p.id}
+            scaleTo={0.92}
+            accessibilityRole={role}
+            accessibilityLabel={p.name}
+            accessibilityState={role === 'radio' ? { checked: on } : { selected: on }}
+            onPress={() => onPick(p.id)}
+            style={{ alignItems: 'center', gap: 4, width: 76, opacity: selectedId && !on ? 0.7 : 1 }}>
+            <Avatar name={p.name} index={colorOf?.(p.id) ?? index} size={46} ring={on} />
+            <T variant="small" numberOfLines={1} style={{ fontWeight: on ? '700' : '500' }}>
+              {p.name}
+            </T>
+            {caption?.(p.id)}
+          </PressableScale>
+        );
+      })}
+    </ScrollView>
   );
 }
 
@@ -704,7 +748,7 @@ const styles = StyleSheet.create({
     padding: 16,
     gap: 12,
     borderWidth: StyleSheet.hairlineWidth,
-    boxShadow: '0 1px 2px rgba(40, 30, 20, 0.04), 0 4px 16px rgba(40, 30, 20, 0.04)',
+    boxShadow: '0 1px 2px rgba(5, 31, 32, 0.05), 0 4px 16px rgba(5, 31, 32, 0.05)',
   },
   button: {
     flexDirection: 'row',
