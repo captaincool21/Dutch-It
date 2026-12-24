@@ -42,3 +42,6 @@ example
 /ios
 /android
 .env
+
+# real bill photos for scoring the reader: they show phone numbers and names
+/bills/

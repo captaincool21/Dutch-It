@@ -33,6 +33,18 @@ crumpled, faded or handwritten bills. It has not been timed on a phone yet.
 To rebuild and score the reader: `bash scripts/reader/build.sh WORK_DIR`,
 `python scripts/reader/make_receipts.py OUT_DIR 90 SEED`, `node scripts/reader/score.cjs WORK_DIR/build OUT_DIR`.
 
+#### Scoring it on real bills
+
+1. Put `.jpg` photos of bills in a `bills/` folder. Git ignores it, because bills show phone numbers and names.
+2. Run `npm run score`. It writes an answer file next to each new photo, filled in with what the reader saw.
+3. Correct each answer file against the **paper bill**, not the app. Amounts are in rupees; leave rounding out; put the
+   amount payable in `total`. Then set `"checked"` to `true`.
+4. Run `npm run score` again. It lists every mistake and whether the letters were misread or the text was read fine but
+   taken for the wrong thing. Add `-- --text` to see the text itself.
+
+Before changing the reader, run `npm run score -- --save`. Later runs then show which bills got better or worse.
+Keep some bills aside that you never tune on, or the score will look better than it really is.
+
 ### Shared bills: joining by link or code
 
 The host taps "Get a link and code". Friends open the link (it works in a browser, no app needed), scan the QR code, or

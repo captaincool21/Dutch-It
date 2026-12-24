@@ -54,6 +54,7 @@
     "lint": "expo lint",
     "test": "jest",
     "typecheck": "tsc --noEmit",
+    "score": "node scripts/reader/score-bills.cjs",
     "build:android": "npx eas-cli@latest build --platform android --profile preview",
     "build:ios": "npx eas-cli@latest build --platform ios --profile preview",
     "build:all": "npx eas-cli@latest build --platform all --profile production",
@@ -64,7 +65,8 @@
     "preset": "ts-jest",
     "testEnvironment": "node",
     "roots": [
-      "<rootDir>/src"
+      "<rootDir>/src",
+      "<rootDir>/scripts"
     ],
     "transform": {
       "^.+\\.tsx?$": [
