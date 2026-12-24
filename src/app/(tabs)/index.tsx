@@ -162,7 +162,7 @@ export default function HomeScreen() {
               <ListRow
                 key={b.code}
                 leading={<IconBadge name="receipt" />}
-                title={b.restaurant.trim() || 'Restaurant bill'}
+                title={b.restaurant.trim() || 'Shared bill'}
                 subtitle={`Code ${b.code}`}
                 onPress={() => router.push({ pathname: '/join/[code]', params: { code: b.code } })}
               />

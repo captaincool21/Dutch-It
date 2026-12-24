@@ -1,7 +1,7 @@
 import { describe, expect, it } from '@jest/globals';
 import { SAMPLE_BILL } from './sample-bill';
-import { allocate, checkBill, computeSplit, shareEverythingWithEveryone, shareWithEveryone } from './split';
-import type { Bill, Person, Shares } from './types';
+import { allocate, checkBill, computeSplit, offerAmount, shareEverythingWithEveryone, shareWithEveryone } from './split';
+import type { Bill, Offer, Person, Shares } from './types';
 
 const sum = (o: Record<string, number>) => Object.values(o).reduce((a, b) => a + b, 0);
 
@@ -158,4 +158,58 @@ it('leaves the taxes on unclaimed dishes unclaimed too', () => {
   };
   expect(computeSplit(bill, people, { x: { a: 1 } }).people[0].total).toBe(10500);
   expect(computeSplit(bill, people, { x: { a: 1 }, y: { a: 1 } }).allocatedTotal).toBe(21000);
+});
+
+describe('discounts used while paying', () => {
+  const person = (id: string): Person => ({ id, name: id, noAlcohol: false, vegOnly: false });
+  const people = [person('a'), person('b')];
+  const item = (id: string, amount: number, category: 'food' | 'alcohol' = 'food') => ({ id, name: id, quantity: 1, amount, category, diet: 'veg' as const });
+  const shop: Bill = { restaurant: 'Shop', currency: 'INR', items: [item('x', 120000), item('y', 80000)], charges: [] };
+  const each: Shares = { x: { a: 1 }, y: { b: 1 } };
+  const run = (bill: Bill, offer: Offer, shares = each, who = people) => {
+    const r = computeSplit({ ...bill, offer }, who, shares);
+    return { total: r.billTotal, sum: r.allocatedTotal, of: Object.fromEntries(r.people.map((p) => [p.personId, p.total])), r };
+  };
+
+  it('gives the same answer for an amount off, a percentage and the amount paid', () => {
+    for (const offer of [{ mode: 'off', value: 40000 }, { mode: 'percent', value: 2000 }, { mode: 'paid', value: 160000 }] as const) {
+      expect(run(shop, { ...offer, appliesTo: 'all' })).toMatchObject({ total: 160000, sum: 160000, of: { a: 96000, b: 64000 } });
+    }
+  });
+
+  it('leaves the printed bill alone, so nothing looks wrong with it', () => {
+    expect(checkBill({ ...shop, printedTotal: 200000, offer: { mode: 'off', value: 40000, appliesTo: 'all' } })).toEqual([]);
+  });
+
+  it('comes off after tax and rounding, and still adds up to the paisa', () => {
+    const three = [...people, person('c')];
+    const all = shareEverythingWithEveryone(SAMPLE_BILL.items, three);
+    for (const value of [1, 9999, 123457, 290599, 290600]) {
+      const s = run(SAMPLE_BILL, { mode: 'off', value, appliesTo: 'all' }, all, three);
+      expect([s.total, s.sum]).toEqual([290600 - value, 290600 - value]);
+      expect(Math.min(...Object.values(s.of))).toBeGreaterThanOrEqual(0);
+    }
+  });
+
+  it('can be on food only', () => {
+    const bar: Bill = { ...shop, items: [item('x', 120000), item('y', 80000, 'alcohol')] };
+    expect(run(bar, { mode: 'percent', value: 1000, appliesTo: 'food' }).of).toEqual({ a: 108000, b: 80000 });
+    // More off than the food came to: the amount paid is still right.
+    expect(run(bar, { mode: 'paid', value: 50000, appliesTo: 'food' })).toMatchObject({ total: 50000, sum: 50000 });
+  });
+
+  it('never takes off more than the bill, and shares a fee if more was paid', () => {
+    expect(run(shop, { mode: 'off', value: 999999, appliesTo: 'all' })).toMatchObject({ total: 0, of: { a: 0, b: 0 } });
+    expect(run(shop, { mode: 'paid', value: 210000, appliesTo: 'all' }).of).toEqual({ a: 126000, b: 84000 });
+    expect(offerAmount(shop).amount).toBe(0);
+  });
+
+  it('does not give the first person to pick the whole discount', () => {
+    expect(run(shop, { mode: 'off', value: 40000, appliesTo: 'all' }, { x: { a: 1 } }).of).toEqual({ a: 96000, b: 0 });
+  });
+
+  it('works with treats', () => {
+    const s = run(shop, { mode: 'off', value: 40000, appliesTo: 'all' }, each, [person('a'), { ...person('b'), treated: true }]);
+    expect(s).toMatchObject({ sum: 160000, of: { a: 160000, b: 0 } });
+  });
 });

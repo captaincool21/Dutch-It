@@ -286,3 +286,28 @@ describe('quantity printed before the dish', () => {
     expect(read('Qty Particulars Rate Amount', '4 BUTTER NAAN 60.00 248.00', '1 DAL 280.00 280.00', 'Sub Total 520.00')[0]).toEqual(['BUTTER NAAN', 4, 24000]);
   });
 });
+
+describe('discounts printed on shop bills', () => {
+  const read = (...rows: string[]) => parseReceiptRows(rows).bill;
+  const VEG = ['Tomato 1kg 40.00', 'Onion 2kg 60.00', 'Paneer 200g 100.00'];
+
+  it('takes a printed discount off', () => {
+    const bill = read(...VEG, 'Coupon Discount 50.00', 'Handling charge 5.00', 'Grand Total 155.00');
+    expect(bill.items).toHaveLength(3);
+    expect(bill.charges.map((c) => [c.kind, c.amount])).toEqual([['discount', -5000], ['other', 500]]);
+    expect(checkBill(bill)).toEqual([]);
+  });
+
+  it('does not count a "you saved" line that is already in the prices', () => {
+    const bill = read(...VEG, 'Grand Total 200.00', 'You saved 35.00');
+    expect(bill.items).toHaveLength(3);
+    expect(bill.charges).toEqual([]);
+    expect(read(...VEG, 'Discount 35.00', 'Grand Total 200.00').charges).toEqual([]);
+  });
+
+  it('counts it when the total needs it', () => {
+    const bill = read(...VEG, 'Total savings 35.00', 'Grand Total 165.00');
+    expect(billTotal(bill)).toBe(16500);
+    expect(billTotal(read(...VEG, 'Total Discount 35.00', 'Grand Total 165.00'))).toBe(16500);
+  });
+});

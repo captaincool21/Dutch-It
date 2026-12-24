@@ -28,6 +28,15 @@ export interface Charge {
   appliesTo: ChargeScope;
 }
 
+/** Money off while paying (card offer, coupon, app discount), not printed on the bill itself. */
+export interface Offer {
+  /** off: an amount off. percent: a percentage off. paid: what was paid in the end. */
+  mode: 'off' | 'percent' | 'paid';
+  /** Minor units; for percent, hundredths of a percent (10% = 1000). */
+  value: number;
+  appliesTo: ChargeScope;
+}
+
 export interface Bill {
   restaurant: string;
   currency: string;
@@ -36,6 +45,7 @@ export interface Bill {
   charges: Charge[];
   /** Grand total as printed on the bill (minor units), if it could be read. */
   printedTotal?: number;
+  offer?: Offer | null;
 }
 
 export interface Person {
@@ -61,6 +71,8 @@ export interface PersonResult {
   charges: PersonLine[];
   itemsSubtotal: number;
   chargesTotal: number;
+  /** Their part of the discount (negative). Already counted in the charges. */
+  offer: number;
   /** Treats: covering someone's share (positive) or being covered (negative). */
   adjustments: PersonLine[];
   total: number;

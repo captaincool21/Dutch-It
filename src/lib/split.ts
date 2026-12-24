@@ -55,6 +55,35 @@ export function billTotal(bill: Bill): number {
   return itemsSubtotal(bill) + chargesTotal(bill);
 }
 
+/** What the bill comes to before any offer: the printed total, unless it disagrees with the lines. */
+export function totalBeforeOffer(bill: Bill): number {
+  const sum = billTotal(bill);
+  return bill.printedTotal !== undefined && Math.abs(bill.printedTotal - sum) < 100 ? bill.printedTotal : sum;
+}
+
+/** The offer in money: negative for a discount, positive if more was paid (a fee or tip). */
+export function offerAmount(bill: Bill): { amount: number; appliesTo: ChargeScope } {
+  const { offer } = bill;
+  const total = Math.max(0, totalBeforeOffer(bill));
+  if (!offer) return { amount: 0, appliesTo: 'all' };
+  if (offer.mode === 'paid') {
+    // An exact amount paid always wins, even if it's more off than the food came to.
+    const amount = offer.value - total;
+    const fits = amount < 0 && -amount <= scopeTotal(bill, offer.appliesTo);
+    return { amount, appliesTo: fits ? offer.appliesTo : 'all' };
+  }
+  const most = offer.appliesTo === 'all' ? total : Math.min(total, scopeTotal(bill, offer.appliesTo));
+  const off = offer.mode === 'percent' ? Math.round((most * offer.value) / 10000) : offer.value;
+  const amount = Math.min(Math.max(off, 0), most);
+  return { amount: amount === 0 ? 0 : -amount, appliesTo: offer.appliesTo };
+}
+
+/** Items of one kind, with the taxes that are only on them. */
+function scopeTotal(bill: Bill, scope: ChargeScope): number {
+  const items = bill.items.reduce((s, i) => s + (inScope(i, scope) ? i.amount : 0), 0);
+  return Math.max(0, items + bill.charges.reduce((s, c) => s + (c.appliesTo === scope ? c.amount : 0), 0));
+}
+
 function inScope(item: BillItem, scope: ChargeScope): boolean {
   if (scope === 'all') return true;
   if (scope === 'alcohol') return item.category === 'alcohol';
@@ -115,6 +144,7 @@ export function checkBill(bill: Bill): string[] {
  *    person ordered from the items that charge applies to. So VAT on alcohol is
  *    paid only by the people who shared alcohol.
  * 3. A rounding adjustment (bill total vs printed total) is spread across everyone.
+ * 4. An offer used while paying shrinks what everyone owes by the same percentage.
  */
 export function computeSplit(bill: Bill, people: Person[], shares: Shares): SplitResult {
   const warnings: string[] = [];
@@ -126,6 +156,7 @@ export function computeSplit(bill: Bill, people: Person[], shares: Shares): Spli
       charges: [],
       itemsSubtotal: 0,
       chargesTotal: 0,
+      offer: 0,
       adjustments: [],
       total: 0,
     };
@@ -205,6 +236,22 @@ export function computeSplit(bill: Bill, people: Person[], shares: Shares): Spli
     }
   }
 
+  const before = totalBeforeOffer(bill);
+  const offer = offerAmount(bill);
+  if (offer.amount !== 0) {
+    const soFar = (id: string) => results[id].itemsSubtotal + results[id].chargesTotal;
+    const weights = Object.fromEntries(people.map((p) => [p.id, offer.appliesTo === 'all' ? soFar(p.id) : base[p.id][offer.appliesTo]]));
+    // Dishes nobody has claimed keep their part of the offer.
+    weights[NOBODY] = offer.appliesTo === 'all' ? before - people.reduce((s, p) => s + soFar(p.id), 0) : unclaimed[offer.appliesTo];
+    const label = offer.amount > 0 ? 'Extra paid (fee or tip)' : bill.offer?.mode === 'percent' ? `Discount ${bill.offer.value / 100}%` : 'Discount';
+    for (const [pid, amt] of Object.entries(allocate(offer.amount, weights))) {
+      if (amt === 0 || pid === NOBODY) continue;
+      results[pid].charges.push({ label, amount: amt });
+      results[pid].chargesTotal += amt;
+      results[pid].offer = amt;
+    }
+  }
+
   const list = people.map((p) => {
     const r = results[p.id];
     r.total = r.itemsSubtotal + r.chargesTotal;
@@ -230,16 +277,11 @@ export function computeSplit(bill: Bill, people: Person[], shares: Shares): Spli
     }
   }
 
-  const total =
-    bill.printedTotal !== undefined && Math.abs(bill.printedTotal - billTotal(bill)) < 100
-      ? bill.printedTotal
-      : billTotal(bill);
-
   return {
     people: list,
     unassignedItemIds,
     allocatedTotal: list.reduce((s, r) => s + r.total, 0),
-    billTotal: total,
+    billTotal: before + offer.amount,
     warnings: Array.from(new Set(warnings)),
   };
 }

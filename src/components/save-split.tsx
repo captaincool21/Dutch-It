@@ -89,7 +89,7 @@ export function SaveSplit({ result }: { result: SplitResult }) {
         {
           kind: 'expense',
           groupId: group?.id,
-          description: bill.restaurant.trim() || 'Restaurant bill',
+          description: bill.restaurant.trim() || 'Bill',
           category: 'Food',
           amount: result.billTotal,
           currency: bill.currency,

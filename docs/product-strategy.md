@@ -40,6 +40,7 @@ Checked in December 2026 against each company's own site, help pages or store li
 | Default split for a group | Yes |
 | Split a scanned bill by item | Yes |
 | Other currencies | Yes, but you type the exchange rate |
+| Discounts and offers used while paying | Yes: amount off, percent, or what was paid |
 | Receipt photos | Yes in the phone app; not in the backup |
 | Friends joining one bill by link or code | Yes, once the server is set up |
 | Sync, login, friends seeing the same group | **No** |

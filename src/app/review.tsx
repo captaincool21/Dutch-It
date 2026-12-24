@@ -21,6 +21,7 @@ import {
   type IconName,
 } from '@/components/kit';
 import { useTheme } from '@/hooks/use-theme';
+import { DiscountCard } from '@/components/discount-card';
 import { MoneyInput } from '@/components/money-input';
 import { billTotal, chargesTotal, checkBill, formatMoney, itemsSubtotal } from '@/lib/split';
 import type { Category, ChargeScope, Diet } from '@/lib/types';
@@ -91,8 +92,8 @@ export default function ReviewScreen() {
       <ReadSourceCard />
 
       <Field
-        label="Restaurant"
-        placeholder="Where did you eat?"
+        label="Restaurant or shop"
+        placeholder="Where is this bill from?"
         value={bill.restaurant}
         onChangeText={(t) => dispatch({ type: 'updateBill', patch: { restaurant: t } })}
       />
@@ -237,6 +238,8 @@ export default function ReviewScreen() {
       ) : bill.printedTotal !== undefined ? (
         <Banner tone="ok">Everything adds up to the printed total.</Banner>
       ) : null}
+
+      <DiscountCard bill={bill} />
     </Screen>
   );
 }

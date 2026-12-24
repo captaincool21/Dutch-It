@@ -18,10 +18,11 @@ import {
   T,
   Tag,
 } from '@/components/kit';
+import { DiscountCard } from '@/components/discount-card';
 import { RoomStatus, UpiField } from '@/components/room-parts';
 import { SaveSplit } from '@/components/save-split';
 import { useTheme } from '@/hooks/use-theme';
-import { computeSplit, formatMoney } from '@/lib/split';
+import { computeSplit, formatMoney, totalBeforeOffer } from '@/lib/split';
 import { ME } from '@/lib/ledger';
 import { shareText } from '@/lib/share';
 import type { PersonResult } from '@/lib/types';
@@ -35,6 +36,7 @@ export default function SummaryScreen() {
   const { ledger } = useLedger();
   const [notice, setNotice] = useState<{ tone: 'ok' | 'warn'; text: string } | null>(null);
   const setUpi = useCallback((upi: string) => dispatch({ type: 'setPayerUpi', upi }), [dispatch]);
+  const [discounting, setDiscounting] = useState(false);
   const [open, setOpen] = useState<Record<string, boolean>>({});
   const { bill, people, shares, payerId, payerUpi = '', paidBack, room } = state;
   const me = room?.me;
@@ -49,6 +51,8 @@ export default function SummaryScreen() {
   const payer = people.find((p) => p.id === payerId);
   const upiOk = isValidUpiId(payerUpi);
   const place = bill.restaurant.trim();
+  const before = totalBeforeOffer(bill);
+  const off = before - result.billTotal;
 
   const paid = (id: string) => paidBack[id] ?? 0;
   const left = (r: PersonResult) => (r.personId === payerId ? 0 : r.total - paid(r.personId));
@@ -78,7 +82,7 @@ export default function SummaryScreen() {
     });
     const how = payer && debtors.length ? `\n\nPay ${payer.name}${upiOk ? ` on UPI: ${payerUpi.trim()}` : ''}` : '';
     const link = room ? `\n\nOpen the bill: ${room.url}` : '';
-    send(`*${place || 'Our bill'}*: ${money(result.billTotal)}\n${lines.join('\n')}${how}${link}\n\nSplit fairly with Dutch It`);
+    send(`*${place || 'Our bill'}*: ${money(result.billTotal)}${off > 0 ? ` (after ${money(off)} off)` : ''}\n${lines.join('\n')}${how}${link}\n\nSplit fairly with Dutch It`);
   };
 
   const remind = (r: PersonResult) =>
@@ -108,13 +112,13 @@ export default function SummaryScreen() {
   ) : !payer ? (
     canEdit ? (
       <View style={{ gap: 8 }}>
-        <T variant="heading">Who paid the restaurant?</T>
+        <T variant="heading">Who paid the bill?</T>
         <PeopleStrip people={people} onPick={pickPayer} />
       </View>
     ) : (
       <View style={{ gap: 8 }}>
         <T variant="small" muted style={{ textAlign: 'center' }}>
-          Nobody has said who paid the restaurant yet.
+          Nobody has said who paid the bill yet.
         </T>
         <Button title="I paid the bill" icon="wallet" onPress={() => me && pickPayer(me)} />
       </View>
@@ -160,6 +164,11 @@ export default function SummaryScreen() {
         <T variant="small" muted>
           Split between {people.length} {people.length === 1 ? 'person' : 'people'}
         </T>
+        {off !== 0 ? (
+          <T variant="small" style={{ color: theme.accent, fontWeight: '700' }}>
+            {off > 0 ? `${money(off)} off the ${money(before)} bill` : `${money(-off)} more than the ${money(before)} bill`}
+          </T>
+        ) : null}
       </View>
 
       {balanced ? (
@@ -184,12 +193,17 @@ export default function SummaryScreen() {
           <Button title="New bill" icon="restart" kind="secondary" small onPress={startOver} />
         </View>
       </Row>
+      {!canEdit ? null : discounting ? (
+        <DiscountCard bill={bill} />
+      ) : (
+        <Button title={off ? 'Change the discount' : 'Got a discount? Add it'} icon="gift" kind="secondary" small onPress={() => setDiscounting(true)} />
+      )}
       {notice ? <Banner tone={notice.tone}>{notice.text}</Banner> : null}
 
       {payer ? (
         <Appear>
           <Card>
-            <T variant="heading">{payer.id === me ? 'You' : payer.name} paid the restaurant</T>
+            <T variant="heading">{payer.id === me ? 'You' : payer.name} paid the bill</T>
             {canEdit ? (
               <>
                 <T variant="small" muted>
@@ -238,7 +252,7 @@ export default function SummaryScreen() {
                       <Tag label="On the group" icon="gift" tone="accent" />
                     ) : (
                       <T variant="small" muted>
-                        {expanded ? 'Hide details' : `${lines} line${lines === 1 ? '' : 's'} · tap for details`}
+                        {expanded ? 'Hide details' : r.offer < 0 ? `Saved ${money(-r.offer)} · tap for details` : `${lines} line${lines === 1 ? '' : 's'} · tap for details`}
                       </T>
                     )}
                   </View>

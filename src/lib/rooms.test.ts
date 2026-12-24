@@ -143,3 +143,21 @@ it('compares names and reads codes', () => {
   expect(readCode('Join: https://x.expo.app/join/abc234?x=1')).toBe('ABC234');
   expect(readCode('https://x.expo.app/')).toBeNull();
 });
+
+describe('a discount on a shared bill', () => {
+  const offer = { mode: 'off', value: 9000, appliesTo: 'all' } as const;
+  it('reaches everyone, and only the host can change it', async () => {
+    const { change, join } = await open();
+    await join('P1', { personId: 'a' });
+    expect((await change('HOST', { type: 'updateBill', patch: { offer } })).core.bill.offer).toEqual(offer);
+    const tried = await change('P1', { type: 'updateBill', patch: { offer: null } }).catch(() => null);
+    expect(tried === null || !!tried.core.bill.offer).toBe(true);
+    expect((await change('HOST', { type: 'updateBill', patch: { offer: null } })).core.bill.offer).toBeUndefined();
+  });
+  it('ignores nonsense values', () => {
+    const make = (o: unknown) => cleanCore({ ...core(), bill: { ...core().bill, offer: o } })?.bill.offer;
+    expect(make({ mode: 'percent', value: 99999, appliesTo: 'x' })).toEqual({ mode: 'percent', value: 10000, appliesTo: 'all' });
+    expect(make({ mode: 'off', value: -5 })).toBeUndefined();
+    expect(make('free')).toBeUndefined();
+  });
+});

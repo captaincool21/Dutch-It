@@ -45,6 +45,16 @@ To rebuild and score the reader: `bash scripts/reader/build.sh WORK_DIR`,
 Before changing the reader, run `npm run score -- --save`. Later runs then show which bills got better or worse.
 Keep some bills aside that you never tune on, or the score will look better than it really is.
 
+### Discounts and offers
+
+For money taken off while paying (card offer, coupon, app discount), use "Discount or offer" on the review or summary
+screen: an amount off, a percentage, or what was actually paid. It comes off everyone's share by the same percentage, after
+tax. It can leave out alcohol. If more was paid than the bill says (a fee or tip), "I paid" shares the extra.
+The printed bill is kept as it was, so its own total still has to add up.
+
+Discounts printed on the bill are read as part of it. "You saved ..." lines are ignored unless the total only adds up
+with them. Gift cards, wallet balance and later cashback aren't discounts: that is still the payer's money.
+
 ### Shared bills: joining by link or code
 
 The host taps "Get a link and code". Friends open the link (it works in a browser, no app needed), scan the QR code, or

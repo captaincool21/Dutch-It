@@ -5,7 +5,7 @@
 
 import { sameName } from './names';
 import { shareEverythingWithEveryone, shareWithEveryone } from './split';
-import type { Bill, BillItem, Charge, Person, Shares } from './types';
+import type { Bill, BillItem, Charge, Offer, Person, Shares } from './types';
 
 export interface BillCore {
   bill: Bill;
@@ -168,6 +168,14 @@ export function cleanCore(input: unknown): BillCore | null {
       ),
     ]),
   );
+  const offer: Offer | null =
+    b.offer && typeof b.offer === 'object' && money(b.offer.value) >= 0
+      ? {
+          mode: oneOf(b.offer.mode, ['off', 'percent', 'paid'] as const),
+          value: b.offer.mode === 'percent' ? Math.min(money(b.offer.value), 10000) : money(b.offer.value),
+          appliesTo: oneOf(b.offer.appliesTo, ['all', 'food', 'alcohol'] as const),
+        }
+      : null;
   const payerId = isId(s.payerId) && known.has(s.payerId) ? s.payerId : undefined;
   return {
     bill: {
@@ -177,6 +185,7 @@ export function cleanCore(input: unknown): BillCore | null {
       items,
       charges,
       ...(b.printedTotal === undefined || b.printedTotal === null ? {} : { printedTotal: money(b.printedTotal) }),
+      ...(offer ? { offer } : {}),
     },
     people,
     shares,

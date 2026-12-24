@@ -162,8 +162,10 @@ const SUBTOTAL = ['sub total', 'subtotal', 'sub-total', 'item total', 'food tota
 const ROUND_OFF = ['round off', 'roundoff', 'round-off', 'rounding', 'rounded off'];
 const TAX = ['cgst', 'sgst', 'igst', 'utgst', 'gst', 'vat', 'cess', 'service tax', 'tax', 'sales tax'];
 const SERVICE = ['service charge', 'service chg', 'service', 's.c', 'sc', 'staff contribution', 'tip'];
-const DISCOUNT = ['discount', 'disc', 'offer', 'promo', 'coupon', 'less', 'savings'];
-const OTHER_CHARGE = ['packing', 'packaging', 'delivery', 'container', 'convenience fee', 'cover charge'];
+const DISCOUNT = ['discount', 'disc', 'offer', 'promo', 'coupon', 'less'];
+/** Shops print "You saved 120" as a boast. It is usually already taken off the prices. */
+const SAVED = ['saved', 'savings', 'saving'];
+const OTHER_CHARGE = ['packing', 'packaging', 'delivery', 'container', 'convenience fee', 'cover charge', 'handling', 'platform fee'];
 const ALCOHOL_TAX = ['vat', 'liquor', 'bar', 'alcohol', 'beverage tax'];
 
 const ALCOHOL = [
@@ -242,6 +244,7 @@ export function parseReceiptRows(rawRows: string[]): ParseResult {
   // "Qty Particulars Rate Amount": the number before each dish is how many, not a serial number.
   const quantityFirst = rows.some((r) => /^\W*[qo0]ty\b.*\b(particulars?|items?|description|name|dish)\b/i.test(r));
   /** Items whose quantity x rate disagrees with the printed amount: one of them was misread. */
+  const savings: { label: string; amount: number }[] = [];
   const doubts: { index: number; amount: number }[] = [];
 
   rows.forEach((row, index) => {
@@ -263,6 +266,10 @@ export function parseReceiptRows(rawRows: string[]): ParseResult {
 
     if (has(labelLower, ROUND_OFF)) return;
     if (has(labelLower, ['qty', 'quantity', 'items', 'no of items'])) return; // "Total Qty: 9"
+    if (has(labelLower, SAVED)) {
+      savings.push({ label, amount: Math.abs(minor(amount)) });
+      return;
+    }
     if (has(labelLower, SUBTOTAL)) {
       printedSubtotal = minor(amount);
       return;
@@ -271,7 +278,7 @@ export function parseReceiptRows(rawRows: string[]): ParseResult {
       grandTotal = minor(amount);
       return;
     }
-    if (/^total\b/i.test(label)) {
+    if (/^total\b/i.test(label) && !has(labelLower, DISCOUNT)) {
       // A plain "Total" row; if there are several, the biggest is the amount payable.
       plainTotal = Math.max(plainTotal ?? 0, minor(amount));
       return;
@@ -348,13 +355,23 @@ export function parseReceiptRows(rawRows: string[]): ParseResult {
     if (fix) items[fix.index].amount = fix.amount;
   }
 
+  // Count a "you saved" line, or drop a printed discount, only if that is what makes the total come out.
+  const printed = grandTotal ?? plainTotal;
+  const gap = [...items, ...charges].reduce((t, x) => t + x.amount, 0) - (printed ?? 0);
+  if (printed !== undefined && Math.abs(gap) >= 100) {
+    const saved = savings.find((s) => Math.abs(gap - s.amount) < 100);
+    const counted = charges.findIndex((c) => c.kind === 'discount' && Math.abs(gap - c.amount) < 100);
+    if (saved) charges.push({ id: `c${charges.length + 1}`, label: saved.label, kind: 'discount', amount: -saved.amount, appliesTo: 'all' });
+    else if (counted >= 0) charges.splice(counted, 1);
+  }
+
   return {
     bill: {
       restaurant: restaurant || 'Restaurant',
       currency: currencyOf(rawRows.join('\n')),
       items,
       charges,
-      printedTotal: grandTotal ?? plainTotal,
+      printedTotal: printed,
     },
     printedSubtotal,
   };
