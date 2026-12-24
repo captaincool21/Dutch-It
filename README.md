@@ -109,8 +109,9 @@ Then:
 | `npm run build:ios` | An iPhone build for registered test devices. Needs an Apple Developer account ($99/year) |
 | `npm run build:all` | Store builds for Google Play (`.aab`) and the App Store |
 
-Builds also deploy the payment server to EAS Hosting (`EXPO_UNSTABLE_DEPLOY_SERVER` in `eas.json`, an alpha Expo feature).
-If the card or wallet page fails to open in an installed build, deploy the server by hand with `npm run deploy:server`.
+Installed apps use the server at `https://dutchit.expo.app` (`origin` in `app.json`). Building the app does not update it:
+run `npm run deploy:server` after changing anything under `src/app/api/` or the rules in `src/lib/`. It uses the keys saved
+on expo.dev for `preview`. (Expo can deploy a server during each build, but that copy gets no keys, so joining fails.)
 
 ### Icons and privacy policy
 
@@ -121,7 +122,7 @@ The privacy policy is `src/app/privacy.tsx`: in the app under More, and on the w
 `npm run deploy:server` keeps that address the same each time (`https://dutchit.expo.app/privacy`), so it can be given to
 the Play Store. Update the policy whenever the app starts storing or sending something new.
 
-Each installed app talks to the server version it was built with, so server changes reach phones with the next build.
+All installed apps share this one server, so a deploy reaches every phone at once. Keep it working with older app versions.
 
 ## Where things are
 

@@ -1,5 +1,6 @@
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
+import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
 
 import { RecordPayments } from '@/components/save-split';
@@ -28,6 +29,7 @@ export default function RootLayout() {
 
   return (
     <ThemeProvider value={navigation}>
+      <StatusBar style={colorScheme === 'dark' ? 'light' : 'dark'} />
       <LedgerProvider>
         <SessionProvider>
           <RecordPayments />

@@ -4,6 +4,11 @@
 import { openStore, type Store } from '@/lib/room-store';
 import { changeRoom, createRoom, freeSeat, isCode, joinRoom, RoomError, viewOf, type Room, type RoomProblem } from '@/lib/rooms';
 
+// Live, a request can arrive under the one-off address of a deploy, which would tie
+// links to that version. Always hand out the fixed address (the same as `origin` in app.json).
+const siteOf = (request: Request) =>
+  process.env.NODE_ENV === 'production' ? 'https://dutchit.expo.app' : new URL(request.url).origin;
+
 const STATUS: Record<RoomProblem, number> = {
   missing: 404, bad: 400, forbidden: 403, taken: 409, 'same-name': 409, 'similar-name': 409, busy: 503, full: 409,
 };
@@ -46,7 +51,7 @@ async function handle(request: Request, work: (store: Store, device: string, lim
 }
 
 const reply = (request: Request, room: Room, device: string) =>
-  Response.json({ ...viewOf(room, device), url: `${new URL(request.url).origin}/join/${room.code}` }, { headers: { 'Cache-Control': 'no-store' } });
+  Response.json({ ...viewOf(room, device), url: `${siteOf(request)}/join/${room.code}` }, { headers: { 'Cache-Control': 'no-store' } });
 
 const missing = () => new RoomError('missing', 'No open bill has that code. Check it, or ask for a new link.');
 

@@ -5,19 +5,13 @@
   },
   "build": {
     "base": {
-      "node": "24.24.0",
-      "env": {
-        "EXPO_UNSTABLE_DEPLOY_SERVER": "1"
-      }
+      "node": "24.24.0"
     },
     "development": {
       "extends": "base",
       "developmentClient": true,
       "distribution": "internal",
-      "environment": "development",
-      "env": {
-        "EXPO_NO_DEPLOY": "1"
-      }
+      "environment": "development"
     },
     "preview": {
       "extends": "base",
