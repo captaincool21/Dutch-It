@@ -115,7 +115,7 @@ function cleanNumbers(s: string): string {
   return s
     .replace(/(?<=\d)[oO]|[oO](?=[\d.,]\d)/g, '0')
     .replace(/(?<=\d)[lI]|[lI](?=\d)/g, '1')
-    .replace(/(\d)\s*[.,]\s*(\d{2})\b/g, '$1.$2');
+    .replace(/(\d)\s*[.,]\s*(\d{2})\b(?![.,]\d)/g, '$1.$2');
 }
 
 function toNumber(token: string): number {
@@ -155,6 +155,8 @@ const IGNORE = [
   'captain', 'order no', 'token', 'pincode', 'thank you', 'visit again',
   'card', 'cash', 'upi', 'paid', 'change', 'tender', 'items', 'total qty', 'qty',
 ];
+/** Printed next to a registration number, never next to a price. Bills misspell FSSAI often. */
+const REGISTRATION = ['fssai', 'fssi', 'fssal', 'gstin', 'gst no', 'gst number', 'licence', 'license', 'lic'];
 const GRAND_TOTAL = ['grand total', 'grandtotal', 'total payable', 'net amount', 'amount payable', 'net payable', 'bill amount', 'total amount', 'net total', 'total due', 'amount due'];
 const SUBTOTAL = ['sub total', 'subtotal', 'sub-total', 'item total', 'food total', 'gross amount', 'gross total', 'taxable amount', 'taxable value'];
 const ROUND_OFF = ['round off', 'roundoff', 'round-off', 'rounding', 'rounded off'];
@@ -185,6 +187,18 @@ const VEG = [
   'pav bhaji', 'margherita', 'corn', 'tofu', 'falafel', 'hummus', 'ice cream', 'brownie', 'gulab jamun', 'kulfi',
   'raita', 'papad', 'butter naan', 'garlic naan', 'tandoori roti', 'shake', 'milkshake', 'smoothie',
 ];
+
+/**
+ * Licence, phone, invoice and PIN code numbers look like prices but aren't money. They sit after
+ * "... No", or are long numbers with no comma or decimal point (nobody orders a dish at 1122633001014).
+ */
+function isReferenceNumber(row: string, label: string): boolean {
+  return (
+    has(label, REGISTRATION) ||
+    /\b(?:no|num|number)[\s.:#]*$/i.test(label) ||
+    /(?:^|\s)\d{6,}[\s:=@\-–|]*$/.test(row)
+  );
+}
 
 export function guessCategory(name: string): Category {
   if (has(name, NOT_ALCOHOL)) return 'food';
@@ -242,6 +256,7 @@ export function parseReceiptRows(rawRows: string[]): ParseResult {
     }
 
     if (amount === undefined || !hasLetters) return;
+    if (isReferenceNumber(row, label)) return;
     const labelLower = label.toLowerCase();
 
     if (has(labelLower, ROUND_OFF)) return;

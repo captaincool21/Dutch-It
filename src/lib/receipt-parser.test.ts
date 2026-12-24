@@ -201,3 +201,57 @@ describe('tilted photos', () => {
     ]);
   });
 });
+
+describe('numbers on a bill that are not money', () => {
+  // A real bill, exactly as our reader returned it from the photo.
+  const OYE_KAKE = `0YE KAKE - Eco world
+RAP HOSPITALITY LLP
+Unit No.9 Ground Floor The Bay Campus 8A
+.coworld Bellandur Bangalore Karnataka-56o1o3
+.  Mob: 9036517536/ 9036517537
+ir No 6642  Date  06/12/26
+Cashier: Baharuddin  Ord By: Baharuddin
+Qty Particulars  Rate Amount
+1 TAMATAR DA SHORBA  389.00 389.00
+1 MISSI ROTI.  85.00  85.00
+1 DAL MAKHANI  489.00 489.00
+1 PANEER KADAI  579.00 579.00
+1 AMRITSARI MASALA  )AD  125.00 125.00
+1 MASALA THUMS UP  165.00 165.00
+1 JEERA RICE  289.00 289.00
+Total Items: 7  Total Qty: 7
+Sub Total: 2121.00
+CGST 2.5%  53.06
+SGST 2.W'  53.06
+Rounding mY  -0.12
+PAX: 2
+Gst No :  #FRO2LOJVZ2
+Fssi No 1122633001014
+Thank You .`.split('\n');
+
+  it('leaves the licence number out, so the dishes add up to the printed subtotal', () => {
+    const { bill, printedSubtotal } = parseReceiptRows(OYE_KAKE);
+    expect(bill.items).toHaveLength(7);
+    expect(bill.items.reduce((sum, i) => sum + i.amount, 0)).toBe(printedSubtotal);
+    expect(bill.charges.map((c) => c.amount)).toEqual([5306, 5306]);
+  });
+
+  it.each([
+    'FSSAI Lic 11226330010741',
+    'F55Al 11226330010741',
+    'lnv No. 6642',
+    'Order Number: 118',
+    'GST No 29ABEFR0270J1Z 2',
+    'Call us 9036517536',
+    'Bangalore Karnataka 560103',
+  ])('ignores "%s"', (row) => {
+    const { bill } = parseReceiptRows(['Paneer Tikka 1 320.00 320.00', row]);
+    expect(bill.items.map((i) => i.name)).toEqual(['Paneer Tikka']);
+    expect(bill.charges).toEqual([]);
+  });
+
+  it('still reads large amounts and rows with an HSN code', () => {
+    const { bill } = parseReceiptRows(['Party Platter 1 1,25,000.00', 'Banquet Hall 150000.00', 'Dal Makhani 996331 1 280.00']);
+    expect(bill.items.map((i) => i.amount)).toEqual([12500000, 15000000, 28000]);
+  });
+});
